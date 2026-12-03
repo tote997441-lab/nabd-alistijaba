@@ -1,0 +1,41 @@
+# تشغيل «نبض الاستجابة» مع PostgreSQL على خادم الجهة.
+# الأسرار في deploy/.env (يولّدها install.sh) ولا تُرفع إلى أي مستودع.
+name: nabd
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: nabd
+      POSTGRES_USER: nabd
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD مطلوب في deploy/.env}
+    volumes:
+      - nabd-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nabd -d nabd"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    # قاعدة البيانات لا تُفتح خارج شبكة الحاويات
+  app:
+    build: ..
+    image: nabd-alistijaba:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_MODE: production
+      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?DATA_ENCRYPTION_KEY مطلوب في deploy/.env}
+      DATABASE_URL: postgres://nabd:${POSTGRES_PASSWORD}@db:5432/nabd
+      DATABASE_SSL: disable
+      TRUST_PROXY_HTTPS: ${TRUST_PROXY_HTTPS:-true}
+      TLS_CERT_FILE: ${TLS_CERT_FILE:-}
+      TLS_KEY_FILE: ${TLS_KEY_FILE:-}
+      GOOGLE_MAPS_BROWSER_KEY: ${GOOGLE_MAPS_BROWSER_KEY:-}
+      GOOGLE_MAPS_MAP_ID: ${GOOGLE_MAPS_MAP_ID:-}
+    # افتراضيًا على الجهاز نفسه فقط، خلف وكيل HTTPS (nginx). غيّر BIND_ADDRESS بقرار تقنية المعلومات.
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-8080}:8080"
+volumes:
+  nabd-db:

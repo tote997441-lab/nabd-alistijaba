@@ -4,3 +4,5 @@ data/*.enc
 .env
 *.zip
 dist/
+deploy/.env
+deploy/backups/

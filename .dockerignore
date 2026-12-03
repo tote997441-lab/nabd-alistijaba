@@ -1,0 +1,9 @@
+node_modules
+data
+*.zip
+screenshots
+web
+test
+deploy/.env
+deploy/backups
+.git

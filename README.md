@@ -27,6 +27,9 @@ npm run demo
 | `demo.admin` | مدير النظام | الإدارة فقط، دون اطلاع على البيانات الحساسة |
 
 ### وضع التشغيل
+**التثبيت على خادم الجهة (موصى به):** `bash deploy/install.sh` — Docker مع PostgreSQL، يولّد الأسرار، وينشئ مدير النظام، ويشغّل التطبيق. الدليل الكامل وقائمة الإطلاق في [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+التشغيل اليدوي دون Docker:
 ```bash
 cp .env.example .env    # ثم اضبط APP_MODE=production و DATA_ENCRYPTION_KEY
 node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"   # لتوليد المفتاح
