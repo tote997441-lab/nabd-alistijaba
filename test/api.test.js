@@ -149,3 +149,48 @@ test('التنبيهات: الاطلاع والإجراء يُسجّلان، و�
   }
   assert.equal((await s(`/api/alerts/${al.body.items[0].id}/escalate`, 'POST', { text: 'x' })).status, 403);
 });
+
+test('المنافسة: ترتيب كامل لأكثر من 50 فرقة، موقع فرقتي، وبلا بيانات مرضى', async () => {
+  const m = await session('demo.medic');
+  for (const period of ['week', 'month']) {
+    const c = await m(`/api/dashboard/competition?period=${period}&stage=response`);
+    assert.equal(c.status, 200);
+    assert.ok(c.body.total + c.body.unrankedCount >= 50, 'كل الفرق محسوبة');
+    assert.ok(c.body.mine && c.body.mine.of === c.body.rows.length);
+    const ranks = c.body.rows.map(r => r.rank);
+    assert.deepEqual(ranks, [...ranks].sort((a, b) => a - b));
+    const txt = JSON.stringify(c.body);
+    for (const k of ['patient', 'nationalId', 'phone', 'diagnosis']) assert.ok(!txt.includes(k));
+  }
+  const ov = await m('/api/dashboard/overview?days=365');
+  assert.equal(ov.status, 200);
+  assert.ok(ov.body.rankings.volume.length >= 50 && ov.body.rankings.totalTeams >= 50);
+  assert.ok(ov.body.rankings.position.volume.rank >= 1);
+});
+
+test('مستهدفات القطاع: المشرف يعدّل قطاعه فقط مع سبب إلزامي، والتعديل مُدقّق ويؤثر في الالتزام', async () => {
+  const s = await session('demo.supervisor');
+  const targets = { P1: { response: 30 }, P2: { response: 40 }, P3: { response: 60 } };
+  assert.equal((await s('/api/settings/sector-targets/SH', 'PUT', { targets, reason: 'محاولة' })).status, 403);
+  assert.equal((await s('/api/settings/sector-targets/NJ', 'PUT', { targets })).status, 400);
+  const before = (await s('/api/sectors/NJ?days=14')).body;
+  const ok = await s('/api/settings/sector-targets/NJ', 'PUT', { targets, reason: 'اختبار: ظروف طرق القطاع' });
+  assert.equal(ok.status, 200);
+  const after = (await s('/api/sectors/NJ?days=14')).body;
+  assert.ok(after.summary.stats.response.compliance > before.summary.stats.response.compliance);
+  assert.equal((await s('/api/settings/operational', 'PUT', { targets: {} })).status, 403);
+  const a = await session('demo.manager');
+  const audit = await a('/api/admin/audit?action=settings.sector_targets.update');
+  if (audit.status === 200) assert.ok(JSON.stringify(audit.body).includes('settings.sector_targets.update'));
+  assert.equal((await (await session('demo.medic'))('/api/settings/sector-targets/NJ', 'PUT', { targets, reason: 'x' })).status, 403);
+  assert.equal((await s('/api/settings/sector-targets/NJ', 'DELETE')).status, 200);
+});
+
+test('الفترات الطويلة: ربع سنة أسبوعي وسنة شهرية', async () => {
+  const s = await session('demo.supervisor');
+  const q = await s('/api/sectors/NJ?days=90');
+  assert.equal(q.body.series.granularity, 'week');
+  const y = await s('/api/sectors/NJ?days=365');
+  assert.equal(y.body.series.granularity, 'month');
+  assert.ok(y.body.series.sector.length >= 12 && y.body.series.sector.length <= 13);
+});

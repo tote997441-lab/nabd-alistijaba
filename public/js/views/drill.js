@@ -4,6 +4,15 @@ import { S, can, setTitle, filtersBar, bindFilters, filterQuery, stageLabel, sta
 import { settingsNotice } from './overview.js';
 import { delayNoteForm } from './delays.js';
 
+const GRAN = { day: { adv: 'يوميًا', adj: 'اليومي' }, week: { adv: 'أسبوعيًا', adj: 'الأسبوعي' }, month: { adv: 'شهريًا', adj: 'الشهري' } };
+// جدول شهري مختصر يظهر فقط عند التجميع الشهري (فترة سنة مثلًا)
+function monthlyTable(series) {
+  if (series.granularity !== 'month') return '';
+  const rows = series.sector.map((p, i) => ({ ...p, all: series.all[i] })).filter(p => p.n);
+  return `<details class="sub"><summary>الأرقام الشهرية</summary><div class="tbl-wrap"><table class="tbl compact"><thead><tr><th>الشهر</th><th>البلاغات</th><th>المتوسط</th><th>الالتزام</th><th>متوسط القطاعات</th></tr></thead><tbody>
+    ${rows.map(p => `<tr><td>${esc(p.label)}</td><td>${num(p.n)}</td><td>${mins(p.value)}</td><td>${pct(p.compliance)}</td><td>${mins(p.all?.value)}</td></tr>`).join('')}</tbody></table></div></details>`;
+}
+
 export async function render(root, { name, id }) {
   if (name === 'sector') return sectorView(root, id);
   if (name === 'center') return centerView(root, id);
@@ -47,6 +56,10 @@ async function sectorView(root, id) {
         <article class="kpi"><span class="kpi-l">جودة الاستجابة (مركب)</span><b class="kpi-v">${num(sm.stats.response.score)}</b><div class="kpi-t">${trendBadge(sm.trends.response.score)}</div><small>مرجعي ${num(sm.trends.response.refScore)}</small></article>
         <article class="kpi"><span class="kpi-l">تجاوزات الاستجابة</span><b class="kpi-v">${num(sm.stats.response.breaches)}</b><small>من ${num(sm.stats.response.withTarget)} بلاغ له مستهدف</small></article>
       </section>
+      <section class="card"><header class="card-h"><h3>اتجاه ${esc(stageLabel(d.series.stage))} ${GRAN[d.series.granularity].adv}</h3><small>اختر «آخر سنة» من الفترة لعرض المنحنى الشهري · يُغيَّر المؤشر من «نوع المؤشر»</small></header>
+        ${lineChart({ series: [{ label: 'القطاع', cls: 'team', dots: true, points: d.series.sector }, { label: 'متوسط القطاعات الأربعة', cls: 'sector', points: d.series.all }],
+          hLines: [{ label: 'متوسط القطاع في الفترة السابقة', cls: 'prev', value: d.series.sectorPrevAvg }], yLabel: stageLabel(d.series.stage) })}
+        ${monthlyTable(d.series)}</section>
       <section class="card"><header class="card-h"><h3>مراحل دورة البلاغ — القطاع</h3></header>${stageTable(sm.stats, sm.trends)}</section>
       <div class="grid-2-1">
         <section class="card"><header class="card-h"><h3>المراكز</h3></header><div class="tbl-wrap"><table class="tbl"><thead><tr><th>المركز</th><th>الفرق</th><th>البلاغات</th><th>الالتزام (استجابة)</th><th>المتوسط</th><th>الاتجاه</th></tr></thead><tbody>
@@ -98,8 +111,8 @@ export async function teamView(root, id, { selfPortal = false } = {}) {
         <article class="kpi"><span class="kpi-l">المتوسط — ${esc(stageShort(stage))}</span><b class="kpi-v">${mins(sm.stats[stage].mean)}</b><div class="kpi-t">${trendBadge(sm.trends[stage].mean)}</div><small>متوسطك السابق ${mins(d.series.teamPrevAvg)} · القطاع ${mins(d.series.sectorAvg)}</small></article>
         <article class="kpi"><span class="kpi-l">المؤشر المعدّل (عادل)</span><b class="kpi-v">${num(d.fair[stage]?.index)}</b><small>تغطية البيانات ${num(d.fair[stage]?.coverage)}% · 100 = مطابق للمتوقع</small></article>
       </section>
-      <section class="card"><header class="card-h"><h3>اتجاه ${esc(stageLabel(stage))} يوميًا</h3><small>يُغيَّر من «نوع المؤشر» في المرشحات</small></header>
-        ${lineChart({ series: [{ label: 'الفرقة', cls: 'team', dots: true, points: d.series.team }, { label: 'متوسط القطاع اليومي', cls: 'sector', points: d.series.sector }],
+      <section class="card"><header class="card-h"><h3>اتجاه ${esc(stageLabel(stage))} ${GRAN[d.series.granularity].adv}</h3><small>يُغيَّر من «نوع المؤشر» في المرشحات</small></header>
+        ${lineChart({ series: [{ label: 'الفرقة', cls: 'team', dots: true, points: d.series.team }, { label: `متوسط القطاع ${GRAN[d.series.granularity].adj}`, cls: 'sector', points: d.series.sector }],
           hLines: [{ label: 'متوسط الفرقة في الفترة السابقة', cls: 'prev', value: d.series.teamPrevAvg }, { label: 'متوسط القطاع للفترة', cls: 'sectoravg', value: d.series.sectorAvg }], yLabel: stageLabel(stage) })}
       </section>
       <section class="card"><header class="card-h"><h3>مراحل دورة البلاغ — الفرقة مقابل القطاع</h3></header>${stageTable(sm.stats, sm.trends, { sectorStats: d.sectorStats })}</section>

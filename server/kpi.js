@@ -46,6 +46,9 @@ export function stageDuration(times, stage) {
 }
 
 export function targetFor(settings, inc, stageKey) {
+  // الأولوية: مستهدف القطاع (إن ضبطه المشرف) ← استثناء نوع البلاغ ← المستهدف العام حسب الأولوية
+  const sec = settings.targets.bySector?.[inc.sectorId]?.[inc.priority]?.[stageKey];
+  if (sec != null) return sec;
   const bt = settings.targets.byType?.[inc.type]?.[inc.priority]?.[stageKey];
   if (bt != null) return bt;
   const v = settings.targets.byPriority?.[inc.priority]?.[stageKey];
@@ -57,6 +60,26 @@ function quantile(sorted, q) {
   const pos = (sorted.length - 1) * q, lo = Math.floor(pos), hi = Math.ceil(pos);
   return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
 }
+// ذاكرة مؤقتة لأزمنة المراحل لكل بلاغ (التوقيتات الأصلية لا تتغير بعد الإنشاء؛ التصحيحات طبقة منفصلة).
+const STAGE_INDEX = Object.fromEntries(STAGES.map((s, i) => [s.key, i]));
+const DUR_CACHE = new WeakMap();
+function cachedDurations(inc) {
+  let c = DUR_CACHE.get(inc.times);
+  if (!c) {
+    c = new Float64Array(STAGES.length);
+    STAGES.forEach((s, i) => { const d = stageDuration(inc.times, s); c[i] = d == null ? NaN : d; });
+    DUR_CACHE.set(inc.times, c);
+  }
+  return c;
+}
+// زمن مرحلة لبلاغ مع مراعاة التصحيحات الموثقة: البلاغ المصحَّح يُحسب مباشرة، والباقي من الذاكرة المؤقتة.
+export function incStageDuration(inc, stageKey, corrections) {
+  const list = corrections instanceof Map ? corrections.get(inc.id) : corrections?.filter(c => c.incidentId === inc.id);
+  if (list && list.some(c => !c.revokedAt)) return stageDuration(effectiveTimes(inc, corrections), STAGE_BY_KEY[stageKey]);
+  const v = cachedDurations(inc)[STAGE_INDEX[stageKey]];
+  return Number.isNaN(v) ? null : v;
+}
+
 const round1 = v => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10) / 10);
 
 // إحصاءات مرحلة لمجموعة بلاغات
@@ -66,7 +89,7 @@ export function stageStats(incidents, stageKey, settings, corrections) {
   let withTarget = 0, within = 0, breaches = 0;
   const reasons = {};
   for (const inc of incidents) {
-    const d = stageDuration(effectiveTimes(inc, corrections), stage);
+    const d = incStageDuration(inc, stageKey, corrections);
     if (d == null) continue;
     durs.push(d);
     const tg = targetFor(settings, inc, stageKey);
@@ -109,6 +132,8 @@ export function allStageStats(incidents, settings, corrections) {
 // اتجاه المؤشر: يُفسَّر بحسب نوعه (الزمن: الانخفاض تحسن؛ الالتزام/الدرجة: الارتفاع تحسن)
 export function trend(current, reference, metricKind, settings) {
   if (current == null || reference == null) return { direction: 'na', change: null, unit: null };
+  // لا بيانات في الفترة المرجعية (مثل سنة سابقة غير مسجلة): لا مقارنة بدل «مستقر 0%»
+  if (reference === 0 && (metricKind === 'volume' || metricKind === 'time')) return { direction: 'na', change: null, unit: null, current, reference };
   const higherIsBetter = metricKind === 'compliance' || metricKind === 'score' || metricKind === 'volume_neutral';
   let change, unit, margin;
   if (metricKind === 'compliance' || metricKind === 'score') {
@@ -127,21 +152,41 @@ export function trend(current, reference, metricKind, settings) {
 }
 
 // سلسلة يومية لقيمة مرحلة (متوسط) — للرسوم البيانية
-export function dailySeries(incidents, stageKey, from, to, settings, corrections, metric = 'mean') {
-  const days = [];
-  const start = new Date(from); start.setHours(0, 0, 0, 0);
-  for (let d = new Date(start); d < to; d.setDate(d.getDate() + 1)) days.push(new Date(d));
-  const buckets = new Map(days.map(d => [d.toISOString().slice(0, 10), []]));
+// سلسلة زمنية لمرحلة: يومية للفترات القصيرة، أسبوعية حتى ~6 أشهر، وشهرية للفترات الأطول (سنة مثلًا).
+export function seriesGranularity(from, to) {
+  const days = (to - from) / 86400000;
+  return days <= 45 ? 'day' : days <= 200 ? 'week' : 'month';
+}
+const MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+const pad = n => String(n).padStart(2, '0');
+const dayKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+function bucketStart(d, g) {
+  const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  if (g === 'week') x.setDate(x.getDate() - x.getDay()); // بداية الأسبوع: الأحد
+  if (g === 'month') x.setDate(1);
+  return x;
+}
+export function periodSeries(incidents, stageKey, from, to, settings, corrections, { metric = 'mean', granularity } = {}) {
+  const g = granularity || seriesGranularity(from, to);
+  const keys = [];
+  for (let d = bucketStart(new Date(from), g); d < to;) {
+    keys.push(new Date(d));
+    if (g === 'day') d.setDate(d.getDate() + 1); else if (g === 'week') d.setDate(d.getDate() + 7); else d.setMonth(d.getMonth() + 1);
+  }
+  const buckets = new Map(keys.map(d => [dayKey(d), []]));
   for (const inc of incidents) {
-    const key = new Date(inc.times.received_at);
-    const k = new Date(key.getFullYear(), key.getMonth(), key.getDate()).toISOString().slice(0, 10);
+    const k = dayKey(bucketStart(new Date(inc.times.received_at), g));
     if (buckets.has(k)) buckets.get(k).push(inc);
   }
-  return [...buckets.entries()].map(([date, list]) => {
+  return keys.map(d => {
+    const list = buckets.get(dayKey(d));
     const st = stageStats(list, stageKey, settings, corrections);
-    return { date, value: metric === 'compliance' ? st.compliance : st.mean, n: st.n };
+    const label = g === 'month' ? `${MONTHS_AR[d.getMonth()]} ${d.getFullYear()}` : g === 'week' ? `أسبوع ${d.getDate()}/${d.getMonth() + 1}` : null;
+    return { date: dayKey(d), label, granularity: g, value: metric === 'compliance' ? st.compliance : st.mean, compliance: st.compliance, n: st.n };
   });
 }
+// للتوافق مع الاستدعاءات السابقة
+export const dailySeries = (incidents, stageKey, from, to, settings, corrections, metric = 'mean') => periodSeries(incidents, stageKey, from, to, settings, corrections, { metric, granularity: 'day' });
 
 // ===== المقارنة العادلة =====
 // يُحسب «زمن متوقع» لكل بلاغ ومرحلة من خط أساس مرجعي على مستوى البيانات المتاحة، ضمن طبقات
@@ -152,16 +197,15 @@ export function buildFairBaseline(incidents, settings, corrections) {
   const strata = {}; // stage -> stratumKey -> [values]
   const perKm = {}; // road -> [min/km]
   for (const inc of incidents) {
-    const t = effectiveTimes(inc, corrections);
     for (const s of STAGES) {
-      let d = stageDuration(t, s);
+      let d = incStageDuration(inc, s.key, corrections);
       if (d == null) continue;
       if (s.key === 'handover' && f.hospitalWait && inc.hospitalWaitMin != null) d = Math.max(0, d - inc.hospitalWaitMin);
       const k = stratumKey(inc, f);
       ((strata[s.key] ||= {})[k] ||= []).push(d);
       ((strata[s.key] ||= {}).__all ||= []).push(d);
     }
-    const travel = stageDuration(t, STAGE_BY_KEY.travel);
+    const travel = incStageDuration(inc, 'travel', corrections);
     if (travel != null && inc.distanceKm > 0.5) ((perKm[f.road ? (inc.road || 'normal') : 'all'] ||= [])).push(travel / inc.distanceKm);
   }
   const med = a => { const s = [...a].sort((x, y) => x - y); return quantile(s, 0.5); };
@@ -180,8 +224,7 @@ export function fairIndex(incidents, stageKey, baseline, settings, corrections) 
   const ratios = []; let used = 0, total = 0;
   const factors = new Set();
   for (const inc of incidents) {
-    const t = effectiveTimes(inc, corrections);
-    let d = stageDuration(t, stage);
+    let d = incStageDuration(inc, stageKey, corrections);
     if (d == null) continue;
     total++;
     if (stageKey === 'departure' && f.readiness && inc.teamReadiness && inc.teamReadiness !== 'at_center') { factors.add('readiness'); continue; }
@@ -211,7 +254,7 @@ export function fairIndex(incidents, stageKey, baseline, settings, corrections) 
 
 export function periodRange(q, now = new Date()) {
   const to = q.to ? new Date(q.to + 'T23:59:59') : now;
-  const days = Number(q.days || 14);
+  const days = Math.min(1100, Math.max(1, Number(q.days) || 14));
   const from = q.from ? new Date(q.from + 'T00:00:00') : new Date(to.getTime() - days * 86400000);
   const len = to - from;
   return { from, to, refFrom: new Date(from - len), refTo: new Date(from) };

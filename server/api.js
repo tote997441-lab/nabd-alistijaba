@@ -5,7 +5,7 @@ import { config } from './config.js';
 import { ROLES, PERMISSIONS, can, assertCan, inScope, scopeLabel, locationFor, effectivePermissions, ForbiddenError } from './rbac.js';
 import { login, logout, hashPassword, revokeUserSessions } from './auth.js';
 import { EVENTS, STAGES, STAGE_BY_KEY, effectiveTimes, stageDuration, targetFor, SHIFTS } from './kpi.js';
-import { overview, sectorDetail, centerDetail, teamDetail, correctionsMap, kpiCsv } from './analytics.js';
+import { overview, competition, sectorDetail, centerDetail, teamDetail, correctionsMap, kpiCsv } from './analytics.js';
 import { forecastSector, LEVEL_LABELS, levelRank, ForecastProvider, slimForecast } from './forecast.js';
 import { parseFile, validateRows, templateCsv, TEMPLATE_COLUMNS } from './importer.js';
 import { STAGE_KEYS } from './settings.js';
@@ -83,6 +83,7 @@ r('GET', '/api/settings', ({ user }) => {
 
 // ================= المؤشرات =================
 r('GET', '/api/dashboard/overview', ({ user, query }) => { need(user, 'dashboard.public'); return overview(query, user); });
+r('GET', '/api/dashboard/competition', ({ user, query }) => { need(user, 'dashboard.public'); return competition(query, user); });
 
 r('GET', '/api/sectors/:id', ({ user, params, query }) => {
   need(user, 'team.view');
@@ -220,7 +221,7 @@ r('POST', '/api/delay-notes', ({ user, body, ip }) => {
     sectorId: inc.sectorId, centerId: inc.centerId, teamId: inc.teamId, stage: body.stage, reason: body.reason, text,
     createdAt: nowIso(), createdBy: user.id, createdByRole: user.role, status: 'new', replies: [], revisions: [] };
   store.data.delayNotes.push(note);
-  if (!inc.delayReasons.some(x => x.stage === body.stage && x.reason === body.reason)) inc.delayReasons.push({ stage: body.stage, reason: body.reason, noteId: note.id });
+  if (!inc.delayReasons.some(x => x.stage === body.stage && x.reason === body.reason)) { inc.delayReasons.push({ stage: body.stage, reason: body.reason, noteId: note.id }); store.markDirty('incidents', inc.id); }
   store.notify(sectorSupervisors(inc.sectorId).filter(id => id !== user.id), { kind: 'delay_note', title: 'ملاحظة تأخير جديدة', body: `${inc.ref} — ${STAGE_BY_KEY[body.stage].label}`, link: `#/delays?id=${note.id}` });
   store.audit(user, 'delay.create', note.id, { incident: inc.id, stage: body.stage, reason: body.reason }, ip);
   return sanitizeNote(note);
@@ -777,6 +778,64 @@ r('PUT', '/api/settings/operational', ({ user, body, ip }) => {
   store.save();
   return s;
 });
+// ===== مستهدفات القطاع: يضبطها مشرف القطاع لقطاعه، ومدير القطاعات لأي قطاع =====
+function sectorTargetsView(user, sectorId) {
+  const s = store.settings; const t = s.targets;
+  const canAll = P(user, 'settings.targets');
+  const canEdit = canAll || (P(user, 'settings.targets.sector') && scoped(user, { sectorId }, 'settings.targets.sector') && t.allowSectorOverrides !== false);
+  const meta = (t.bySectorMeta || {})[sectorId] || null;
+  return { sectorId, sectorName: store.data.sectors.find(x => x.id === sectorId)?.name, global: t.byPriority, override: (t.bySector || {})[sectorId] || {},
+    meta: meta ? { ...meta, byName: userName(meta.by) } : null, canEdit, canClear: canAll || canEdit, allowSectorOverrides: t.allowSectorOverrides !== false, stages: STAGE_KEYS };
+}
+function sectorTargetsAccess(user, sectorId) {
+  if (!store.data.sectors.some(x => x.id === sectorId)) throw notFound();
+  if (P(user, 'settings.targets')) return;
+  need(user, 'settings.targets.sector');
+  needScope(user, { sectorId }, 'settings.targets.sector');
+}
+r('GET', '/api/settings/sector-targets', ({ user }) => {
+  if (!P(user, 'settings.targets') && !P(user, 'settings.targets.sector')) throw new ForbiddenError();
+  return store.data.sectors.filter(x => P(user, 'settings.targets') || scoped(user, { sectorId: x.id }, 'settings.targets.sector')).map(x => sectorTargetsView(user, x.id));
+});
+r('GET', '/api/settings/sector-targets/:sectorId', ({ user, params }) => { sectorTargetsAccess(user, params.sectorId); return sectorTargetsView(user, params.sectorId); });
+r('PUT', '/api/settings/sector-targets/:sectorId', ({ user, params, body, ip }) => {
+  sectorTargetsAccess(user, params.sectorId);
+  const t = store.settings.targets;
+  if (t.allowSectorOverrides === false && !P(user, 'settings.targets')) throw new ForbiddenError('أوقف مدير القطاعات تعديل مستهدفات القطاعات مؤقتًا');
+  t.bySector ||= {}; t.bySectorMeta ||= {};
+  const before = JSON.parse(JSON.stringify(t.bySector[params.sectorId] || {}));
+  const next = {};
+  for (const p of ['P1', 'P2', 'P3']) for (const k of STAGE_KEYS) {
+    const v = num(body.targets?.[p]?.[k], { min: 0.5, max: 600 });
+    if (v != null) (next[p] ||= {})[k] = v;
+  }
+  const reason = str(body.reason, 300);
+  if (!reason) throw bad('سبب التعديل مطلوب (يُحفظ في سجل التدقيق)');
+  if (Object.keys(next).length) t.bySector[params.sectorId] = next; else delete t.bySector[params.sectorId];
+  t.bySectorMeta[params.sectorId] = { by: user.id, byRole: user.role, at: nowIso(), reason };
+  store.audit(user, 'settings.sector_targets.update', params.sectorId, { before, after: next, reason }, ip);
+  if (user.role !== 'sectors_manager') store.notify(usersWhere(u => u.role === 'sectors_manager'), { kind: 'settings', title: 'تعديل مستهدفات قطاع', body: `${store.data.sectors.find(x => x.id === params.sectorId)?.name}: ${reason}`, link: '#/admin' });
+  store.save();
+  return sectorTargetsView(user, params.sectorId);
+});
+r('DELETE', '/api/settings/sector-targets/:sectorId', ({ user, params, ip }) => {
+  sectorTargetsAccess(user, params.sectorId);
+  const t = store.settings.targets; t.bySector ||= {}; t.bySectorMeta ||= {};
+  const before = t.bySector[params.sectorId] || {};
+  delete t.bySector[params.sectorId];
+  t.bySectorMeta[params.sectorId] = { by: user.id, byRole: user.role, at: nowIso(), reason: 'العودة إلى المستهدفات العامة' };
+  store.audit(user, 'settings.sector_targets.clear', params.sectorId, { before }, ip);
+  store.save();
+  return sectorTargetsView(user, params.sectorId);
+});
+r('PUT', '/api/settings/sector-targets-policy', ({ user, body, ip }) => {
+  need(user, 'settings.targets');
+  store.settings.targets.allowSectorOverrides = !!body.allow;
+  store.audit(user, 'settings.sector_targets.policy', 'settings', { allow: !!body.allow }, ip);
+  store.save();
+  return { allowSectorOverrides: !!body.allow };
+});
+
 r('POST', '/api/settings/approve', ({ user, body, ip }) => {
   need(user, 'settings.targets');
   if (config.isDemo) throw bad('لا يمكن اعتماد إعدادات في وضع العرض التجريبي');

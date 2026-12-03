@@ -14,13 +14,14 @@ if (config.isDemo) {
   seedDemo();
   console.log(`[demo] بيانات تجريبية في الذاكرة فقط: ${store.data.incidents.length} بلاغ، ${store.data.teams.length} فرقة`);
 } else {
-  const loaded = store.load();
+  const loaded = await store.open();
+  console.log(`[production] التخزين: ${config.databaseUrl ? 'PostgreSQL (مشفّر لكل سجل)' : 'ملف مشفّر'}`);
   if (store.data.incidents.some(i => i.demo)) throw new Error('Production store contains demo records. Refusing to start.');
   if (!loaded || !store.data.users.length) console.warn('[production] لا يوجد مستخدمون. أنشئ مدير نظام: npm run create-admin');
   // الهيكل الأساسي للقطاعات الأربعة (بدون مراكز أو فرق — تُضاف من الإعدادات المعتمدة)
   if (!store.data.sectors.length) {
     for (const [id, name] of [['NJ', 'نجران'], ['SH', 'شرورة'], ['HB', 'حبونا'], ['YD', 'يدمة']]) store.data.sectors.push({ id, code: id, name });
-    store.flush();
+    await store.flush();
   }
 }
 
@@ -150,5 +151,5 @@ setTimeout(() => { try { runAlertCycle(); } catch (e) { console.error(e); } }, 2
 setInterval(() => { try { runAlertCycle(); } catch (e) { console.error(e); } }, 10 * 60000).unref();
 if (!config.isDemo) setInterval(() => { try { runRetention(); } catch (e) { console.error(e); } }, 24 * 3600000).unref();
 
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { store.flush(); process.exit(0); });
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => { try { await store.close(); } finally { process.exit(0); } });
 

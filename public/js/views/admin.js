@@ -1,4 +1,5 @@
 // 11) الإدارة: المستخدمون والأدوار، المستهدفات والأوزان والعتبات، الهيكل، السياسات، التكاملات، التفويضات، وسجل التدقيق.
+import { sectorTargetsOverview } from './sectortargets.js';
 import { api, qs, esc, num, fmtDT, badge, modal, toast, emptyState, options } from '../ui.js';
 import { S, can, setTitle, sectorName, centerName, teamName, stageLabel } from '../app.js';
 
@@ -86,7 +87,8 @@ async function targets(box) {
         <div class="row3">${['high', 'medium', 'low'].map(p => `<label>تموين — ${({ high: 'عالية', medium: 'متوسطة', low: 'منخفضة' })[p]}<input type="number" name="ss.${p}" value="${v(s.supplySlaHours[p])}"></label>`).join('')}</div></section>
     </div>
     <div class="toolbar end"><button class="btn primary">حفظ (يعيد الحالة إلى «بانتظار الاعتماد»)</button>${S.meta.isDemo ? '' : '<button type="button" class="btn" id="approve">اعتماد الإعدادات</button>'}</div>
-  </form>`;
+  </form><div id="secOv"></div>`;
+  sectorTargetsOverview(box.querySelector('#secOv'));
   const form = box.querySelector('#tf');
   form.addEventListener('submit', async e => {
     e.preventDefault();

@@ -6,7 +6,7 @@ import { store } from '../store.js';
 import { hashPassword } from '../auth.js';
 
 if (config.isDemo) { console.error('هذه الأداة لوضع التشغيل فقط (APP_MODE=production).'); process.exit(1); }
-store.load();
+await store.open();
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: process.stdin.isTTY });
 const lines = rl[Symbol.asyncIterator]();
 const ask = async q => { process.stdout.write(q); const { value } = await lines.next(); return String(value ?? ''); };
@@ -21,5 +21,5 @@ const u = { id: store.nextId('U'), username, displayName: displayName || usernam
 store.data.users.push(u);
 if (!store.data.sectors.length) for (const [id, name] of [['NJ', 'نجران'], ['SH', 'شرورة'], ['HB', 'حبونا'], ['YD', 'يدمة']]) store.data.sectors.push({ id, code: id, name });
 store.audit(null, 'user.create.cli', u.id, { role: 'sysadmin' });
-store.flush();
+await store.close();
 console.log(`تم إنشاء مدير النظام ${username}.`);

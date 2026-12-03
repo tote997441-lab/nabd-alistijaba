@@ -250,3 +250,24 @@ details summary { cursor: pointer; color: var(--primary); font-size: .86rem; }
   .note-list, .req-list { grid-template-columns: 1fr; } .cols { columns: 1; } .dl.inline { grid-template-columns: auto 1fr; } .demo-banner { font-size: .78rem; position: static; }
   .demo-banner + .layout .topbar { top: 0; } .map { height: 360px; }
 }
+
+/* ===== لوحة المنافسة ===== */
+.comp .card-h { flex-wrap: wrap; gap: 8px; }
+.comp-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.comp-tools select { width: auto; min-width: 180px; }
+.seg-tabs.sm button { padding: 4px 10px; font-size: .8rem; }
+.comp-mine { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; background: var(--primary-soft); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
+.comp-mine.top { background: var(--warn-soft); }
+.comp-mine > div { display: grid; gap: 2px; min-width: 0; } .comp-mine .wide { grid-column: 1 / -1; }
+.comp-mine span { font-size: .78rem; color: var(--muted); } .comp-mine b { font-size: 1.15rem; font-variant-numeric: tabular-nums; } .comp-mine b small { font-size: .8rem; color: var(--muted); font-weight: 500; }
+.comp-tbl td { font-variant-numeric: tabular-nums; } .comp-tbl td:nth-child(3) { white-space: nowrap; } .comp-tbl .rk { display: inline-block; min-width: 1.8em; text-align: center; }
+.comp-tbl tr.podium td:first-child .rk { font-size: 1.15rem; }
+.rk-ch { display: inline-block; font-size: .78rem; font-weight: 600; padding: 1px 7px; border-radius: 999px; white-space: nowrap; }
+.rk-ch.up { color: var(--good); background: var(--good-soft); } .rk-ch.down { color: var(--bad); background: var(--bad-soft); }
+.rk-ch.same { color: var(--muted); } .rk-ch.new { color: var(--info); background: var(--info-soft); }
+.comp-leaders { font-size: .85rem; margin: 10px 0 0; }
+.btn.block { display: flex; width: 100%; justify-content: center; margin-top: 8px; }
+.pos-banner { margin: 0; }
+details.sub { margin-top: 10px; } details.sub summary { cursor: pointer; color: var(--primary); font-size: .88rem; }
+@media (max-width: 640px) { .comp-mine { grid-template-columns: repeat(2, minmax(0, 1fr)); } .comp-tools select { width: 100%; } }
+.st-card .num-in::placeholder { color: var(--muted); opacity: .55; } .st-card .num-in.set { border-color: var(--primary); background: var(--primary-soft); font-weight: 600; }

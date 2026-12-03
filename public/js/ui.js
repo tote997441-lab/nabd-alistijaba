@@ -123,11 +123,11 @@ export function lineChart({ series, hLines = [], height = 220, unit = 'د', yLab
   const paths = series.map(s => {
     let d = '', pen = false;
     s.points.forEach((p, i) => { if (p.value == null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`; pen = true; });
-    const dots = s.dots ? s.points.map((p, i) => p.value == null ? '' : `<circle cx="${x(i)}" cy="${y(p.value)}" r="2.6" class="dot ${s.cls}"><title>${esc(fmtD(p.date))}: ${num(p.value)} ${unit} (${p.n ?? ''} بلاغ)</title></circle>`).join('') : '';
+    const dots = s.dots ? s.points.map((p, i) => p.value == null ? '' : `<circle cx="${x(i)}" cy="${y(p.value)}" r="2.6" class="dot ${s.cls}"><title>${esc(p.label || fmtD(p.date))}: ${num(p.value)} ${unit} (${p.n ?? ''} بلاغ)</title></circle>`).join('') : '';
     return `<path d="${d}" class="line ${s.cls}"/>${dots}`;
   }).join('');
   const hl = hLines.filter(h => h.value != null).map(h => `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(h.value)}" y2="${y(h.value)}" class="hline ${h.cls}"/>`).join('');
-  const labels = series[0].points.map((p, i) => (i % Math.ceil(n / 7) === 0 ? `<text x="${x(i)}" y="${H - 8}" class="axis" text-anchor="middle">${esc(fmtD(p.date))}</text>` : '')).join('');
+  const labels = series[0].points.map((p, i) => (i % Math.ceil(n / 7) === 0 ? `<text x="${x(i)}" y="${H - 8}" class="axis" text-anchor="middle">${esc(p.label || fmtD(p.date))}</text>` : '')).join('');
   const legend = [...series.map(s => `<span class="lg ${s.cls}">${esc(s.label)}</span>`), ...hLines.filter(h => h.value != null).map(h => `<span class="lg ${h.cls}">${esc(h.label)}: ${num(h.value)} ${unit}</span>`)].join('');
   return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(yLabel)}">${grid}${hl}${paths}${labels}</svg><div class="legend">${legend}</div></div>`;
 }

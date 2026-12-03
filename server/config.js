@@ -24,7 +24,11 @@ export const config = {
   port: Number(process.env.PORT || 8080),
   host: process.env.HOST || '0.0.0.0',
   // بيانات العرض لا تُكتب على القرص ولا تشارك ملف بيانات التشغيل
-  dataFile: mode === 'production' ? path.join(ROOT, 'data', 'production-store.enc') : null,
+  // PostgreSQL (موصى به للتشغيل طويل المدى). عند غيابه يُستخدم الملف المشفّر.
+  databaseUrl: mode === 'production' ? (process.env.DATABASE_URL || '') : '',
+  databaseSsl: process.env.DATABASE_SSL || '', // require | no-verify | disable
+  dataFile: mode === 'production' && !process.env.DATABASE_URL ? path.join(ROOT, 'data', 'production-store.enc') : null,
+  legacyDataFile: path.join(ROOT, 'data', 'production-store.enc'),
   encryptionKey: process.env.DATA_ENCRYPTION_KEY ? Buffer.from(process.env.DATA_ENCRYPTION_KEY, 'base64') : null,
   tlsCert: process.env.TLS_CERT_FILE || '',
   tlsKey: process.env.TLS_KEY_FILE || '',

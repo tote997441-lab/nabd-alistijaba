@@ -21,12 +21,15 @@ function gauss() { let u = 0, v = 0; while (!u) u = R(); while (!v) v = R(); ret
 const MIN = 60000;
 
 const SECTORS = [
-  { id: 'NJ', name: 'نجران', lat: 17.4930, lng: 44.1270, daily: 54, centers: 4, teamsPer: 3, spread: 0.10, distMed: 7 },
-  { id: 'SH', name: 'شرورة', lat: 17.4840, lng: 47.1110, daily: 27, centers: 3, teamsPer: 2, spread: 0.18, distMed: 14 },
-  { id: 'HB', name: 'حبونا', lat: 17.8650, lng: 44.4900, daily: 14, centers: 3, teamsPer: 2, spread: 0.16, distMed: 16 },
-  { id: 'YD', name: 'يدمة', lat: 18.5000, lng: 44.1900, daily: 15, centers: 3, teamsPer: 2, spread: 0.20, distMed: 18 },
+  { id: 'NJ', name: 'نجران', lat: 17.4930, lng: 44.1270, daily: 70, centers: 5, teamsPer: 4, spread: 0.10, distMed: 7 },
+  { id: 'SH', name: 'شرورة', lat: 17.4840, lng: 47.1110, daily: 34, centers: 4, teamsPer: 3, spread: 0.18, distMed: 14 },
+  { id: 'HB', name: 'حبونا', lat: 17.8650, lng: 44.4900, daily: 22, centers: 4, teamsPer: 3, spread: 0.16, distMed: 16 },
+  { id: 'YD', name: 'يدمة', lat: 18.5000, lng: 44.1900, daily: 24, centers: 4, teamsPer: 3, spread: 0.20, distMed: 18 },
 ];
-const LETTERS = ['أ', 'ب', 'ج'];
+const LETTERS = ['أ', 'ب', 'ج', 'د'];
+// موسمية شهرية تجريبية (0=يناير): صيف أعلى طلبًا
+const MONTH = [0.92, 0.9, 0.95, 1.0, 1.04, 1.1, 1.14, 1.12, 1.03, 0.98, 0.95, 0.94];
+export const DEMO_DAYS = 365;
 // نمط الساعة (نسبي) ويوم الأسبوع (0=الأحد)
 const HOUR = [0.45, 0.35, 0.3, 0.25, 0.25, 0.3, 0.5, 0.75, 0.95, 1.05, 1.15, 1.25, 1.25, 1.15, 1.05, 1.0, 1.05, 1.15, 1.3, 1.45, 1.5, 1.4, 1.1, 0.75];
 const DOW = [1.0, 0.95, 0.95, 1.0, 1.15, 1.2, 1.05];
@@ -84,7 +87,7 @@ export function seedDemo() {
 
   // ===== البلاغات =====
   const settings = store.settings;
-  const days = 56;
+  const days = DEMO_DAYS;
   let seq = 0;
   const start = new Date(now - days * 86400000); start.setMinutes(0, 0, 0);
   for (const s of SECTORS) {
@@ -93,7 +96,7 @@ export function seedDemo() {
     for (let h = start.getTime(); h < now; h += 3600000) {
       const dt = new Date(h);
       const growth = 1 + 0.08 * ((h - start.getTime()) / (now - start.getTime()));
-      const lambda = (s.daily / 24) * HOUR[dt.getHours()] * DOW[dt.getDay()] * growth / 1.0;
+      const lambda = (s.daily / 24) * HOUR[dt.getHours()] * DOW[dt.getDay()] * MONTH[dt.getMonth()] * growth;
       const n = poisson(lambda);
       for (let k = 0; k < n; k++) {
         const recv = h + Math.floor(R() * 3600000);

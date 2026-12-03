@@ -125,7 +125,7 @@ export function filtersBar(opts = {}) {
   const centers = st.centers.filter(c => !f.sectorId || c.sectorId === f.sectorId);
   const teams = st.teams.filter(t => (!f.sectorId || t.sectorId === f.sectorId) && (!f.centerId || t.centerId === f.centerId));
   return `<form class="filters" id="filters" aria-label="المرشحات">
-    <label>الفترة<select name="days">${options([{ value: '7', label: 'آخر 7 أيام' }, { value: '14', label: 'آخر 14 يومًا' }, { value: '28', label: 'آخر 28 يومًا' }, { value: 'custom', label: 'مخصصة…' }], f.from ? 'custom' : f.days)}</select></label>
+    <label>الفترة<select name="days">${options([{ value: '7', label: 'آخر 7 أيام' }, { value: '14', label: 'آخر 14 يومًا' }, { value: '28', label: 'آخر 28 يومًا' }, { value: '90', label: 'آخر 3 أشهر (ربع سنة)' }, { value: '365', label: 'آخر سنة' }, { value: 'custom', label: 'مخصصة…' }], f.from ? 'custom' : f.days)}</select></label>
     <label class="custom-d" ${f.from ? '' : 'hidden'}>من<input type="date" name="from" value="${esc(f.from)}"></label>
     <label class="custom-d" ${f.from ? '' : 'hidden'}>إلى<input type="date" name="to" value="${esc(f.to)}"></label>
     ${show.shift ? `<label>المناوبة<select name="shift">${options(Object.entries(st.shifts).map(([k, v]) => ({ value: k, label: v })), f.shift, { empty: 'كل المناوبات' })}</select></label>` : ''}

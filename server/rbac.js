@@ -33,6 +33,7 @@ export const PERMISSIONS = {
   'data.import': 'رفع ملفات البيانات واعتمادها',
   'export.kpi': 'تصدير المؤشرات المجمّعة',
   'settings.targets': 'ضبط المستهدفات والأوزان والعتبات',
+  'settings.targets.sector': 'ضبط مستهدفات القطاع (ضمن نطاق القطاع فقط)',
   'settings.structure': 'إدارة القطاعات والمراكز والفرق',
   'settings.policy': 'إدارة سياسات الخصوصية والاحتفاظ والتصدير والجلسات',
   'users.manage': 'إدارة المستخدمين والأدوار',
@@ -55,7 +56,7 @@ export const ROLES = {
     perms: ['dashboard.public', 'team.view', 'incident.view', 'incident.location.exact', 'incident.correct',
       'map.view', 'delay.create', 'delay.view', 'delay.review', 'teamnote.write', 'teamnote.view',
       'forecast.view', 'alert.view', 'alert.ack', 'followup.respond', 'maintenance.view', 'supply.view',
-      'inventory.view', 'data.import', 'export.kpi'],
+      'inventory.view', 'data.import', 'export.kpi', 'settings.targets.sector'],
   },
   operations_control: {
     label: 'التحكم العملياتي',

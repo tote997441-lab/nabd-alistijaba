@@ -13,7 +13,7 @@ const res = await esbuild.build({
   entryPoints: [path.join(here, 'browser-entry.js')], bundle: true, format: 'esm', platform: 'browser', target: 'es2022',
   write: false, minify: true, legalComments: 'none', charset: 'utf8',
   inject: [path.join(here, 'shims/globals.js')], nodePaths: [path.resolve(toolsDir, 'node_modules')],
-  plugins: [{ name: 'node-shims', setup(b) { b.onResolve({ filter: /^node:/ }, a => ({ path: path.join(here, 'shims', shims[a.path] + '.js') })); } }],
+  plugins: [{ name: 'node-shims', setup(b) { b.onResolve({ filter: /pg-persistence\.js$/ }, () => ({ path: path.join(here, 'shims/pg-persistence.js') })); b.onResolve({ filter: /^node:/ }, a => ({ path: path.join(here, 'shims', shims[a.path] + '.js') })); } }],
 });
 const icon = 'data:image/svg+xml;base64,' + fs.readFileSync(path.join(root, 'public/favicon.svg')).toString('base64');
 const js = res.outputFiles[0].text.replace(/<\/script/gi, '<\\/script').replaceAll('/favicon.svg', icon);

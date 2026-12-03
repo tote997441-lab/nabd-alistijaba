@@ -51,6 +51,10 @@ export function defaultSettings(mode) {
       byPriority: demo ? demoTargets() : emptyTargets(),
       // استثناءات حسب نوع البلاغ: byType[type][priority][stage]
       byType: demo ? { transfer: { P3: { response: 60, travel: 45 } } } : {},
+      // مستهدفات خاصة بقطاع يضبطها مشرف القطاع ضمن نطاقه: bySector[sectorId][priority][stage]
+      bySector: {},
+      bySectorMeta: {},
+      allowSectorOverrides: true,
     },
     trend: { stableMarginPct: 3, stableMarginPoints: 2, referencePeriod: 'previous' },
     // أوزان المؤشر المركب: الالتزام بالمستهدف + p90 + المتوسط (لا يُحسب من المتوسط وحده)
@@ -64,7 +68,7 @@ export function defaultSettings(mode) {
       peakFactor: demo ? 1.3 : null,
       alertLevels: demo ? { watch: 0.85, high: 1.0, critical: 1.25 } : { watch: null, high: null, critical: null },
       minConfidenceForAlert: demo ? 0.45 : null,
-      capacityPerTeamPerHour: demo ? 0.5 : null,
+      capacityPerTeamPerHour: demo ? 0.35 : null,
     },
     maintenanceSlaHours: demo ? { high: 24, medium: 72, low: 168 } : { high: null, medium: null, low: null },
     supplySlaHours: demo ? { high: 12, medium: 48, low: 120 } : { high: null, medium: null, low: null },

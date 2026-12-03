@@ -4,12 +4,18 @@
   "description": "نبض الاستجابة — لوحة تشغيلية لمؤشرات الإسعاف والفرق والملاحظات والصيانة والتموين الطبي مع التنبؤ بالذروة",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node server/index.js",
     "demo": "APP_MODE=demo node server/index.js",
     "test": "node --test test/*.test.js",
-    "create-admin": "node server/cli/create-admin.js"
+    "create-admin": "node server/cli/create-admin.js",
+    "migrate-to-postgres": "node server/cli/migrate-to-postgres.js"
   },
-  "license": "UNLICENSED"
+  "license": "UNLICENSED",
+  "optionalDependencies": {
+    "pg": "8.13.1"
+  }
 }

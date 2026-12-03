@@ -1,6 +1,6 @@
 // تجميع المؤشرات للعرض: المؤشر العام، القطاع، المركز، الفرقة، الترتيب، والمقارنة العادلة.
 import { store } from './store.js';
-import { STAGES, allStageStats, stageStats, trend, dailySeries, buildFairBaseline, fairIndex, periodRange, shiftOf } from './kpi.js';
+import { STAGES, allStageStats, stageStats, trend, periodSeries, seriesGranularity, buildFairBaseline, fairIndex, periodRange, shiftOf } from './kpi.js';
 
 export function correctionsMap() {
   const m = new Map();
@@ -100,9 +100,80 @@ export function teamRankings(cur, ref, settings, corr, F, viewer) {
   for (const k of KEY_STAGES) {
     best[k] = rows.filter(r => r.eligible && (r.metrics[k].fair != null || r.metrics[k].compliance != null))
       .sort((a, b) => (b.metrics[k].fair ?? 0) - (a.metrics[k].fair ?? 0) || (b.metrics[k].compliance ?? 0) - (a.metrics[k].compliance ?? 0))
-      .slice(0, 10).map(label);
+      .map(label);
   }
-  return { volume: volume.slice(0, 15), best, minIncidents: minN, fairnessFactors: settings.fairness, anonymized: anonymize };
+  // موقع فرقة المستخدم في كل ترتيب (حتى لو كانت خارج العشرة الأوائل)
+  let position = null;
+  if (viewer?.teamId && byTeam.has(viewer.teamId)) {
+    const vr = volume.findIndex(r => r.teamId === viewer.teamId);
+    position = { volume: { rank: vr + 1, of: volume.length }, best: {} };
+    for (const k of KEY_STAGES) { const i = best[k].findIndex(r => r.teamId === viewer.teamId); position.best[k] = { rank: i >= 0 ? i + 1 : null, of: best[k].length }; }
+  }
+  return { volume, best, position, totalTeams: rows.length, minIncidents: minN, fairnessFactors: settings.fairness, anonymized: anonymize };
+}
+
+// ===== لوحة المنافسة الأسبوعية والشهرية =====
+// الترتيب بالمؤشر المعدّل العادل (يراعي نوع البلاغ والأولوية والمسافة والطريق والجاهزية وانتظار المستشفى)،
+// مع خط أساس موحد للقطاعات الأربعة حتى تكون المقارنة بين القطاعات منصفة. تغيّر المركز مقارنةً بالفترة السابقة الكاملة.
+export function competitionPeriods(period, now = new Date()) {
+  const d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (period === 'month') {
+    const from = new Date(now.getFullYear(), now.getMonth(), 1);
+    return { from, to: now, refFrom: new Date(now.getFullYear(), now.getMonth() - 1, 1), refTo: from };
+  }
+  const from = new Date(d0); from.setDate(from.getDate() - from.getDay()); // الأسبوع يبدأ الأحد
+  const refFrom = new Date(from); refFrom.setDate(refFrom.getDate() - 7);
+  return { from, to: now, refFrom, refTo: from };
+}
+
+function rankTeams(list, teams, stageKey, settings, corr, minN) {
+  const baseline = buildFairBaseline(list, settings, corr);
+  const byTeam = new Map(teams.map(t => [t.id, []]));
+  for (const i of list) byTeam.get(i.teamId)?.push(i);
+  const rows = teams.map(t => {
+    const l = byTeam.get(t.id);
+    const st = stageStats(l, stageKey, settings, corr);
+    const fair = fairIndex(l, stageKey, baseline, settings, corr);
+    return { teamId: t.id, name: t.name, sectorId: t.sectorId, centerId: t.centerId, volume: l.length, n: st.n, fair: fair.index, compliance: st.compliance, mean: st.mean, eligible: l.length >= minN && fair.index != null };
+  });
+  const ranked = rows.filter(r => r.eligible).sort((a, b) => b.fair - a.fair || (b.compliance ?? -1) - (a.compliance ?? -1) || b.n - a.n);
+  ranked.forEach((r, i) => { r.rank = i + 1; });
+  return { ranked, unranked: rows.filter(r => !r.eligible) };
+}
+
+export function competition(q, viewer) {
+  const settings = store.settings, corr = correctionsMap();
+  const period = q.period === 'month' ? 'month' : 'week';
+  const stageKey = KEY_STAGES.includes(q.stage) ? q.stage : 'response';
+  const P = competitionPeriods(period);
+  const all = store.data.incidents;
+  const teams = store.data.teams.filter(t => t.active !== false);
+  // الحد الأدنى للدخول: يتناسب مع الأيام المنقضية من الفترة (حد الترتيب العام محسوب على أسبوعين)، ولا يقل عن 3 بلاغات
+  const minBase = settings.ranking.minIncidents ?? 0;
+  const elapsedDays = Math.max(1, (P.to - P.from) / 86400000);
+  const minN = minBase ? Math.min(minBase, Math.max(3, Math.round(minBase * elapsedDays / 14))) : 0;
+  const cur = rankTeams(filterIncidents(all, { from: P.from, to: P.to }), teams, stageKey, settings, corr, minN);
+  const prev = rankTeams(filterIncidents(all, { from: P.refFrom, to: P.refTo }), teams, stageKey, settings, corr, minN);
+  const prevRank = new Map(prev.ranked.map(r => [r.teamId, r.rank]));
+  const anonymize = viewer && viewer.role === 'paramedic' && settings.ranking.peerVisibility === 'anonymized';
+  const view = r => {
+    const pr = prevRank.get(r.teamId) ?? null;
+    const out = { ...r, prevRank: pr, change: pr && r.rank ? pr - r.rank : null };
+    return anonymize && r.teamId !== viewer.teamId ? { ...out, name: `فرقة #${r.rank ?? '—'}`, teamId: null, centerId: null } : out;
+  };
+  const rows = cur.ranked.map(view);
+  const sectorFilter = q.sectorId && store.data.sectors.some(s => s.id === q.sectorId) ? q.sectorId : '';
+  const shown = sectorFilter ? rows.filter(r => r.sectorId === sectorFilter) : rows;
+  const mine = viewer?.teamId ? [...cur.ranked, ...cur.unranked].find(r => r.teamId === viewer.teamId) : null;
+  // أبطال الفترة السابقة لكل قطاع (للتحفيز)
+  const prevLeaders = store.data.sectors.map(s => { const w = prev.ranked.find(r => r.sectorId === s.id); return w ? view({ ...w, rank: w.rank }) : null; }).filter(Boolean)
+    .map(r => ({ sectorId: r.sectorId, name: anonymize && r.teamId !== viewer?.teamId ? `فرقة #${r.rank}` : r.name, fair: r.fair }));
+  return {
+    period, stage: stageKey, from: P.from, to: P.to, refFrom: P.refFrom, refTo: P.refTo, minIncidents: minN,
+    total: cur.ranked.length, unrankedCount: cur.unranked.length, rows: shown, sectorId: sectorFilter, anonymized: anonymize,
+    mine: mine ? { rank: mine.rank ?? null, of: cur.ranked.length, prevRank: prevRank.get(mine.teamId) ?? null, change: mine.rank && prevRank.get(mine.teamId) ? prevRank.get(mine.teamId) - mine.rank : null, fair: mine.fair, compliance: mine.compliance, volume: mine.volume, eligible: mine.eligible, needed: Math.max(0, minN - mine.volume) } : null,
+    prevLeaders,
+  };
 }
 
 export function sectorDetail(sectorId, q) {
@@ -115,7 +186,14 @@ export function sectorDetail(sectorId, q) {
     const a = cur.filter(i => i.centerId === c.id), b = ref.filter(i => i.centerId === c.id);
     return { id: c.id, name: c.name, teams: store.data.teams.filter(t => t.centerId === c.id).length, ...summarize(a, b, settings, corr, KEY_STAGES) };
   });
-  return { period: F, summary: summarize(cur, ref, settings, corr), centers, delayReasons: reasonBreakdown(cur) };
+  const allCur = filterIncidents(all, { shift: F.shift, type: F.type, priority: F.priority, from: F.from, to: F.to });
+  const series = {
+    sector: periodSeries(cur, F.stage, F.from, F.to, settings, corr),
+    all: periodSeries(allCur, F.stage, F.from, F.to, settings, corr),
+    sectorPrevAvg: stageStats(ref, F.stage, settings, corr).mean,
+    granularity: seriesGranularity(F.from, F.to), stage: F.stage,
+  };
+  return { period: F, summary: summarize(cur, ref, settings, corr), centers, delayReasons: reasonBreakdown(cur), series };
 }
 
 export function centerDetail(centerId, q) {
@@ -146,8 +224,9 @@ export function teamDetail(teamId, q) {
   const fair = Object.fromEntries(STAGES.map(s => [s.key, fairIndex(cur, s.key, baseline, settings, corr)]));
   const sectorStats = allStageStats(sectorCur, settings, corr);
   const series = {
-    team: dailySeries(cur, F.stage, F.from, F.to, settings, corr),
-    sector: dailySeries(sectorCur, F.stage, F.from, F.to, settings, corr),
+    team: periodSeries(cur, F.stage, F.from, F.to, settings, corr),
+    sector: periodSeries(sectorCur, F.stage, F.from, F.to, settings, corr),
+    granularity: seriesGranularity(F.from, F.to),
     teamPrevAvg: stageStats(ref, F.stage, settings, corr).mean,
     sectorAvg: sectorStats[F.stage].mean,
     stage: F.stage,
