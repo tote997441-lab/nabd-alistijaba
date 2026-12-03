@@ -262,3 +262,39 @@ test('قالب Excel الفارغ: يُنزَّل لمن يملك الرفع، �
   assert.ok(p.body.issues.some(i => i.msg.includes('لا توجد صفوف')));
   assert.equal((await (await session('demo.medic'))('/api/import/template.xlsx')).status, 403);
 });
+
+test('ملف تصدير نظام الترحيل: يُتعرف عليه ويُحوَّل، بلا أسماء الموظفين، والسحب لا يتطلب الوصول، والتقرير التنفيذي للمدراء', async () => {
+  const s = await session('demo.supervisor');
+  // بيانات مصطنعة بنفس أعمدة التصدير (لا علاقة لها بأي بلاغ حقيقي)
+  const H = '#,رقم البلاغ,تاريخ البلاغ,نوع البلاغ,الفرقة,الحالة,وقت الارسال,القبول / الرفض,التحرك,الوصول,المباشرة,المغادرة,الإغلاق,نوع الفرقة,مرحل الفرقة,سبب الالغاء,سبب الرفض';
+  const rows = [
+    '1,901,11/3/2025 9:15:00 PM,29 تصادم مروري / حادثة مواصلات,NJ-C1-T1,إغلاق المهمة,11/3/2025 9:15:30 PM,11/3/2025 9:15:45 PM,11/3/2025 9:16:30 PM,11/3/2025 9:22:00 PM,11/3/2025 9:23:00 PM,11/3/2025 9:35:00 PM,11/3/2025 9:50:00 PM,اسعاف,موظف تجريبي,,',
+    '2,901,11/3/2025 9:15:00 PM,29 تصادم مروري / حادثة مواصلات,NJ-C1-T2,سحب الفريق,11/3/2025 9:16:00 PM,11/3/2025 9:16:10 PM,,,,,11/3/2025 9:18:00 PM,اسعاف,موظف تجريبي,لعدم الحاجة إليها,',
+    '3,902,11/4/2025 1:05:00 AM,5 ألم الظهر (غير مرتبط بإصابة),NJ-C1-T1,إغلاق المهمة,11/4/2025 1:05:20 AM,11/4/2025 1:05:30 AM,11/4/2025 1:06:40 AM,11/4/2025 1:12:00 AM,,11/4/2025 1:30:00 AM,11/4/2025 1:45:00 AM,اسعاف,موظف تجريبي,,',
+    '4,903,11/4/2025 2:00:00 AM,26 شخص مريض,XX-UNKNOWN,إغلاق المهمة,11/4/2025 2:00:20 AM,11/4/2025 2:00:30 AM,11/4/2025 2:01:00 AM,11/4/2025 2:08:00 AM,,,11/4/2025 2:40:00 AM,اسعاف,موظف تجريبي,,',
+  ];
+  const csv = H + '\n' + rows.join('\n') + '\n';
+  const p = await s('/api/import/preview', 'POST', { filename: 'export.csv', contentBase64: Buffer.from(csv).toString('base64'), source: 'اختبار' });
+  assert.equal(p.status, 200);
+  assert.equal(p.body.format.format, 'dispatch_export');
+  assert.ok(p.body.format.dropped.some(d => d.includes('مرحل')));
+  assert.deepEqual(p.body.format.unknownTeams.map(t => t.code), ['XX-UNKNOWN']);
+  assert.equal(p.body.summary.valid, 3);
+  assert.ok(!JSON.stringify(p.body).includes('موظف تجريبي'), 'اسم الموظف لا يظهر في المعاينة');
+  const pv = p.body.preview.find(r => r.team_code === 'NJ-C1-T2');
+  assert.equal(pv.status, 'cancelled'); assert.equal(pv.received_at, '2025-11-03 21:15:00');
+  assert.equal(p.body.preview.find(r => r.incident_code === '5').type, 'medical');
+  const ap = await s(`/api/import/${p.body.batchId}/approve`, 'POST');
+  assert.equal(ap.body.added, 3);
+  // إعادة رفع الملف نفسه: كلها مكررة
+  const again = await s('/api/import/preview', 'POST', { filename: 'export.csv', contentBase64: Buffer.from(csv).toString('base64'), source: 'اختبار' });
+  assert.equal(again.body.summary.duplicates, 3);
+  const rep = await s('/api/reports/executive?from=2025-11-01&to=2025-11-30');
+  assert.equal(rep.status, 200);
+  assert.equal(rep.body.summary.incidents, 2); assert.equal(rep.body.summary.dispatches, 3); assert.equal(rep.body.summary.withdrawn, 1);
+  assert.equal(rep.body.withdrawals[0].reason, 'لعدم الحاجة إليها');
+  assert.equal(rep.body.scope.sectorId, 'NJ');
+  assert.ok(rep.body.findings.items.length > 0);
+  assert.equal((await s('/api/reports/executive?sectorId=SH')).status, 403);
+  assert.equal((await (await session('demo.medic'))('/api/reports/executive')).status, 403);
+});

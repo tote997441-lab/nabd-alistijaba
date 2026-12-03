@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { config } from './config.js';
-import { defaultSettings } from './settings.js';
+import { STAGE_KEYS, defaultSettings } from './settings.js';
 
 export const COLLECTIONS = ['sectors', 'centers', 'teams', 'users', 'incidents', 'corrections', 'delayNotes',
   'teamNotes', 'opsNotes', 'followups', 'alerts', 'forecastLog', 'maintenance', 'supply', 'inventory',
@@ -53,6 +53,9 @@ class Store {
     if (this.data.meta?.mode !== 'production') throw new Error('Store is not a production store. Refusing to mix environments.');
     for (const c of COLLECTIONS) this.data[c] ||= [];
     this.data.settings = { ...defaultSettings('production'), ...this.data.settings };
+    // مراحل أو صفوف مستهدفات أُضيفت لاحقًا (مثل «المباشرة» والمستهدف العام): تُضاف فارغة دون تغيير القيم المدخلة
+    const bp = this.data.settings.targets.byPriority ||= {};
+    for (const p of ['P1', 'P2', 'P3', 'ALL']) { bp[p] ||= {}; for (const k of STAGE_KEYS) if (!(k in bp[p])) bp[p][k] = null; }
   }
 
   async close() { clearTimeout(this._saveTimer); await this.flush(); await this.pg?.close(); }

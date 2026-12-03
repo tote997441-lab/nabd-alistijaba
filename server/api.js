@@ -10,8 +10,10 @@ import { EVENTS, STAGES, STAGE_BY_KEY, effectiveTimes, stageDuration, targetFor,
 import { overview, competition, sectorDetail, centerDetail, teamDetail, correctionsMap, kpiCsv } from './analytics.js';
 import { forecastSector, LEVEL_LABELS, levelRank, ForecastProvider, slimForecast } from './forecast.js';
 import { parseFile, validateRows, templateCsv, TEMPLATE_COLUMNS } from './importer.js';
+import { isDispatchExport, convertDispatchExport } from './dispatch-export.js';
 import { STAGE_KEYS } from './settings.js';
 import { recurringProblems } from './insights.js';
+import { executiveReport } from './report.js';
 
 export class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 const bad = msg => new HttpError(400, msg);
@@ -87,6 +89,11 @@ r('GET', '/api/settings', ({ user }) => {
 // ================= المؤشرات =================
 r('GET', '/api/dashboard/overview', ({ user, query }) => { need(user, 'dashboard.public'); return overview(query, user); });
 // تحليل المشاكل المتكررة — للمشرفين والتحكم العملياتي والمدراء فقط
+r('GET', '/api/reports/executive', ({ user, query }) => {
+  need(user, 'reports.executive');
+  if (ROLES[user.role].scope === 'sector' && query.sectorId && query.sectorId !== user.sectorId) throw new ForbiddenError();
+  return executiveReport(query, user);
+});
 r('GET', '/api/insights/recurring', ({ user, query }) => {
   need(user, 'insights.view');
   if (ROLES[user.role]?.scope === 'sector' && query.sectorId && query.sectorId !== user.sectorId) throw new ForbiddenError('خارج نطاق قطاعك');
@@ -107,10 +114,10 @@ r('PUT', '/api/settings/codes', ({ user, body, ip }) => {
   const incidentCodes = (Array.isArray(body.incidentCodes) ? body.incidentCodes : s.incidentCodes || []).slice(0, 2000).map(c => {
     const code = String(c.code || '').trim().toUpperCase(); if (!codeRe.test(code)) throw bad(`ترميز غير صالح: ${c.code}`);
     if (seen.has('I' + code)) throw bad(`ترميز مكرر: ${code}`); seen.add('I' + code);
-    if (!['P1', 'P2', 'P3'].includes(c.priority)) throw bad(`أولوية غير صالحة للترميز ${code}`);
+    if (c.priority && !['P1', 'P2', 'P3'].includes(c.priority)) throw bad(`أولوية غير صالحة للترميز ${code}`);
     const targets = {};
     for (const k of STAGE_KEYS) { const v = num(c.targets?.[k], { min: 0.5, max: 600 }); if (v != null) targets[k] = v; }
-    return { code, label: str(c.label, 120) || code, type: s.incidentTypes.some(t => t.key === c.type) ? c.type : null, priority: c.priority, targets, active: c.active !== false };
+    return { code, label: str(c.label, 120) || code, type: s.incidentTypes.some(t => t.key === c.type) ? c.type : null, priority: c.priority || null, targets, active: c.active !== false };
   });
   const noteCodes = (Array.isArray(body.noteCodes) ? body.noteCodes : s.noteCodes || []).slice(0, 500).map(c => {
     const code = String(c.code || '').trim().toUpperCase(); if (!codeRe.test(code)) throw bad(`ترميز ملاحظة غير صالح: ${c.code}`);
@@ -231,7 +238,7 @@ r('POST', '/api/incidents/:id/corrections', ({ user, params, body, ip }) => {
   // تحقق التسلسل بعد التصحيح
   const after = { ...before, [ev.key]: c.newValue };
   let prev = null;
-  for (const e of EVENTS) { const v = after[e.key]; if (!v) continue; if (prev && new Date(v) < new Date(prev)) throw bad('التصحيح يجعل تسلسل المراحل غير منطقي'); prev = v; }
+  for (const e of EVENTS) { const v = after[e.key]; if (!v || e.noSeq) continue; if (prev && new Date(v) < new Date(prev)) throw bad('التصحيح يجعل تسلسل المراحل غير منطقي'); prev = v; }
   store.data.corrections.push(c);
   if (inc.batchId) store.data.importBatches.find(b => b.id === inc.batchId)?.modifications.push({ at: c.at, by: user.id, correctionId: c.id, incidentRef: inc.ref, event: ev.key });
   store.audit(user, 'incident.correction', inc.id, { event: ev.key, from: before[ev.key], to: c.newValue, reason }, ip);
@@ -465,7 +472,7 @@ r('POST', '/api/alerts/:id/escalate', ({ user, params, body, ip }) => {
 });
 
 // ================= الخريطة =================
-const STATUS_LABELS = { new: 'جديد', en_route: 'الفرقة في الطريق', on_scene: 'وصلت للموقع', transporting: 'نقل إلى المستشفى', closed: 'مغلق' };
+const STATUS_LABELS = { new: 'جديد', en_route: 'الفرقة في الطريق', on_scene: 'وصلت للموقع', transporting: 'نقل إلى المستشفى', closed: 'مغلق', cancelled: 'سُحبت الفرقة / أُلغي', rejected: 'رُفض' };
 r('GET', '/api/map/data', ({ user, query }) => {
   need(user, 'map.view');
   const hours = Math.min(Number(query.hours || 6), 72);
@@ -685,14 +692,18 @@ r('POST', '/api/import/preview', ({ user, body, ip }) => {
   if (!buf.length) throw bad('الملف فارغ');
   if (buf.length > 8 * 1024 * 1024) throw bad('حجم الملف يتجاوز 8 ميغابايت');
   let raw; try { raw = parseFile(filename, buf); } catch (e) { throw bad(e.message); }
-  const v = validateRows(raw, { structure: store.structure(), existingRefs: new Set(store.data.incidents.map(i => i.ref)), user, settings: store.settings,
+  // ملف التصدير المعتاد من نظام الترحيل يُحوَّل تلقائيًا إلى أعمدة القالب
+  let format = null;
+  if (isDispatchExport(raw)) { const c = convertDispatchExport(raw, { structure: store.structure(), settings: store.settings }); raw = c.rows; format = c.info; }
+  const v = validateRows(raw, { structure: store.structure(), existingRefs: new Set(store.data.incidents.map(i => i.ref)), user, settings: store.settings, quietCodes: !!format,
     inScope: rec => scoped(user, rec, 'data.import') || ['sectors_manager'].includes(user.role) });
   const b = { id: store.nextId('IMP'), filename, source: str(body.source, 200) || 'رفع يدوي', uploadedBy: user.id, uploadedByRole: user.role, uploadedAt: nowIso(),
     sectorId: user.role === 'sector_supervisor' ? user.sectorId : null, status: 'pending', summary: v.summary, issues: v.issues, rows: v.rows.filter(x => x.valid).map(x => x.record), modifications: [],
     fileHash: crypto.createHash('sha256').update(buf).digest('hex') };
   store.data.importBatches.push(b);
-  store.audit(user, 'import.upload', b.id, { filename, ...v.summary, fileHash: b.fileHash }, ip);
-  return { batchId: b.id, summary: v.summary, issues: v.issues.slice(0, 300), preview: v.rows.slice(0, 50).map(x => ({ line: x.line, valid: x.valid, ...x.preview })) };
+  if (format) b.format = format.format;
+  store.audit(user, 'import.upload', b.id, { filename, ...v.summary, fileHash: b.fileHash, format: format?.format || 'template' }, ip);
+  return { batchId: b.id, summary: v.summary, format, canEditCodes: P(user, 'settings.targets'), issues: v.issues.slice(0, 300), preview: v.rows.slice(0, 50).map(x => ({ line: x.line, valid: x.valid, ...x.preview })) };
 });
 r('POST', '/api/import/:id/approve', ({ user, params, ip }) => {
   need(user, 'data.import');
@@ -705,8 +716,8 @@ r('POST', '/api/import/:id/approve', ({ user, params, ip }) => {
   for (const rec of b.rows) {
     if (refs.has(rec.ref)) continue;
     const t = rec.times;
-    const status = t.available_at ? 'closed' : t.left_scene_at ? 'transporting' : t.on_scene_at ? 'on_scene' : t.departed_at ? 'en_route' : 'new';
-    store.data.incidents.push({ id: store.nextId('INC'), ref: rec.ref, demo: config.isDemo, source: 'import', batchId: b.id, sectorId: rec.sectorId, centerId: rec.centerId, teamId: rec.teamId,
+    const status = rec.status === 'cancelled' || rec.status === 'rejected' ? rec.status : t.available_at || t.closed_at ? 'closed' : t.left_scene_at ? 'transporting' : t.on_scene_at ? 'on_scene' : t.departed_at ? 'en_route' : 'new';
+    store.data.incidents.push({ id: store.nextId('INC'), ref: rec.ref, incidentNo: rec.incidentNo || null, incidentLabel: rec.incidentLabel || null, cancelReason: rec.cancelReason || null, demo: config.isDemo, source: 'import', batchId: b.id, sectorId: rec.sectorId, centerId: rec.centerId, teamId: rec.teamId,
       type: rec.type, priority: rec.priority, status, times: t, distanceKm: rec.distanceKm, road: rec.road, hospitalWaitMin: rec.hospitalWaitMin, teamReadiness: rec.teamReadiness,
       transported: !!t.at_hospital_at, hospitalName: null, location: rec.location, patientRef: 'PR-' + crypto.randomBytes(3).toString('hex').toUpperCase(),
       incidentCode: rec.incidentCode || null, noteCodes: rec.noteCodes || [], noteText: rec.noteText || null,
@@ -790,7 +801,7 @@ r('PUT', '/api/settings/operational', ({ user, body, ip }) => {
   const s = store.settings;
   const before = JSON.parse(JSON.stringify({ targets: s.targets, compositeWeights: s.compositeWeights, trend: s.trend, ranking: s.ranking, fairness: s.fairness, forecast: s.forecast, maintenanceSlaHours: s.maintenanceSlaHours, supplySlaHours: s.supplySlaHours }));
   if (body.targets?.byPriority) {
-    for (const p of ['P1', 'P2', 'P3']) for (const k of STAGE_KEYS) s.targets.byPriority[p][k] = num(body.targets.byPriority?.[p]?.[k], { max: 1440 });
+    for (const p of ['P1', 'P2', 'P3', 'ALL']) { s.targets.byPriority[p] ||= {}; for (const k of STAGE_KEYS) s.targets.byPriority[p][k] = num(body.targets.byPriority?.[p]?.[k], { max: 1440 }); }
   }
   if (body.targets?.byType) {
     const bt = {};
@@ -890,8 +901,9 @@ r('POST', '/api/settings/approve', ({ user, body, ip }) => {
   if (config.isDemo) throw bad('لا يمكن اعتماد إعدادات في وضع العرض التجريبي');
   const ref = str(body.reference, 200); if (!ref) throw bad('مرجع قرار الاعتماد مطلوب');
   const s = store.settings;
-  const missing = ['P1', 'P2', 'P3'].some(p => STAGE_KEYS.some(k => s.targets.byPriority[p][k] == null)) || Object.values(s.compositeWeights).some(v => v == null);
-  if (missing) throw bad('لا يمكن الاعتماد: توجد مستهدفات أو أوزان غير مدخلة');
+  // يكفي مستهدف واحد على الأقل لكل مرحلة تُقاس؛ المرحلة الفارغة في كل الصفوف تعني «لا تُقاس» وتظهر كذلك
+  const anyTarget = ['P1', 'P2', 'P3', 'ALL'].some(p => STAGE_KEYS.some(k => s.targets.byPriority[p]?.[k] != null));
+  if (!anyTarget || Object.values(s.compositeWeights).some(v => v == null)) throw bad('لا يمكن الاعتماد: لم تُدخل أي مستهدفات أو أن أوزان المؤشر المركب ناقصة');
   s.approvalStatus = 'approved'; s.approvedBy = user.id; s.approvedAt = nowIso(); s.approvalReference = ref;
   store.audit(user, 'settings.approve', 'settings', { reference: ref }, ip);
   return s;

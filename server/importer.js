@@ -5,13 +5,17 @@ import { EVENTS } from './kpi.js';
 
 export const TEMPLATE_COLUMNS = [
   { key: 'incident_ref', label: 'مرجع البلاغ (غير معرّف)', required: true },
-  { key: 'sector_code', label: 'رمز القطاع', required: true },
-  { key: 'center_code', label: 'رمز المركز', required: true },
+  { key: 'sector_code', label: 'رمز القطاع (يُستنتج من الفرقة إن تُرك فارغًا)', required: false },
+  { key: 'center_code', label: 'رمز المركز (يُستنتج من الفرقة إن تُرك فارغًا)', required: false },
   { key: 'team_code', label: 'رمز الفرقة', required: true },
   { key: 'type', label: 'نوع البلاغ', required: true },
   { key: 'incident_code', label: 'ترميز البلاغ (من كتالوج الجهة)', required: false },
+  { key: 'incident_label', label: 'وصف ترميز البلاغ (اختياري — يُستخدم إن لم يكن الترميز في الكتالوج)', required: false },
   { key: 'priority', label: 'الأولوية P1/P2/P3 (تُستنتج من الترميز إن تُركت فارغة)', required: false },
+  { key: 'status', label: 'حالة المهمة completed/cancelled/rejected (فارغ = مكتملة)', required: false },
+  { key: 'cancel_reason', label: 'سبب السحب أو الإلغاء أو الرفض', required: false },
   ...EVENTS.map((e, i) => ({ key: e.key, label: e.label, required: i <= 4, time: true })),
+  { key: 'incident_no', label: 'رقم البلاغ الأصلي (يجمع الفرق المرسلة للبلاغ نفسه)', required: false },
   { key: 'distance_km', label: 'المسافة (كم)', required: false, num: [0, 400] },
   { key: 'road_condition', label: 'ظروف الطريق normal/congested/unpaved/weather', required: false },
   { key: 'hospital_wait_min', label: 'انتظار المستشفى (دقيقة)', required: false, num: [0, 600] },
@@ -36,11 +40,14 @@ const FORBIDDEN = /name|national|id_number|phone|mobile|diagnos|اسم|هوية|
 const FORBIDDEN_TEXT = /اسم المريض|اسمه|اسمها|هويته|هويتها|رقم الهوية|جواله|جوالها|تشخيص/;
 
 export function templateCsv() {
-  const head = TEMPLATE_COLUMNS.map(c => c.key).join(',');
-  const ex = ['EXT-0001', 'NJ', 'NJ-C1', 'NJ-C1-T1', 'medical', 'M02', 'P2', '2026-11-30 14:02:10', '2026-11-30 14:03:40', '2026-11-30 14:04:20',
-    '2026-11-30 14:05:55', '2026-11-30 14:17:30', '2026-11-30 14:33:00', '2026-11-30 14:48:10', '2026-11-30 15:01:00', '2026-11-30 15:14:00',
-    '9.5', 'normal', '4', 'at_center', '17.5012', '44.1403', 'N06|N02', 'العنوان غير واضح وتم التواصل مع المبلّغ لتحديده'].join(',');
-  return '﻿' + head + '\n' + ex + '\n';
+  const head = TEMPLATE_COLUMNS.map(c => c.key);
+  // صف مثال بأسماء الأعمدة (لا يعتمد على ترتيبها)
+  const ex = { incident_ref: 'EXT-0001', sector_code: 'NJ', center_code: 'NJ-C1', team_code: 'NJ-C1-T1', type: 'medical', incident_code: 'M02', priority: 'P2', status: 'completed',
+    received_at: '2026-11-30 14:02:10', dispatched_at: '2026-11-30 14:03:40', ack_at: '2026-11-30 14:04:20', departed_at: '2026-11-30 14:05:55', on_scene_at: '2026-11-30 14:17:30',
+    patient_contact_at: '2026-11-30 14:18:40', left_scene_at: '2026-11-30 14:33:00', at_hospital_at: '2026-11-30 14:48:10', handover_at: '2026-11-30 15:01:00', available_at: '2026-11-30 15:14:00',
+    closed_at: '2026-11-30 15:14:30', distance_km: '9.5', road_condition: 'normal', hospital_wait_min: '4', team_readiness: 'at_center', lat: '17.5012', lng: '44.1403',
+    note_code: 'N06|N02', notes: 'العنوان غير واضح وتم التواصل مع المبلّغ لتحديده' };
+  return '\ufeff' + head.join(',') + '\n' + head.map(k => ex[k] ?? '').join(',') + '\n';
 }
 
 export function parseCsv(text) {
@@ -95,14 +102,23 @@ export function validateRows(rawRows, ctx) {
   const noteCodes = new Map((settings.noteCodes || []).filter(c => c.active !== false).map(c => [c.code.toUpperCase(), c]));
   const seen = new Set();
   const rows = [];
-  let duplicates = 0;
+  let duplicates = 0, noPriority = 0;
   rawRows.slice(1).forEach((r, i) => {
     const line = i + 2;
     const o = {}; header.forEach((h, j) => { o[h] = String(r[j] ?? '').trim(); });
     const rowIssues = [];
     const err = (field, msg) => rowIssues.push({ row: line, level: 'error', field, msg });
     const warn = (field, msg) => rowIssues.push({ row: line, level: 'warning', field, msg });
-    for (const c of TEMPLATE_COLUMNS) if (c.required && !o[c.key]) err(c.key, `حقل إلزامي ناقص: ${c.label}`);
+    // القطاع والمركز يُستنتجان من رمز الفرقة المسجلة في الهيكل
+    if (o.team_code && (!o.sector_code || !o.center_code)) {
+      const t = structure.teams.find(x => x.code === o.team_code.toUpperCase());
+      if (t) { o.team_code = t.code; o.sector_code ||= structure.sectors.find(x => x.id === t.sectorId)?.code || ''; o.center_code ||= structure.centers.find(x => x.id === t.centerId)?.code || ''; }
+    }
+    const status = ['cancelled', 'rejected'].includes(o.status) ? o.status : 'completed';
+    if (o.status && !['completed', 'cancelled', 'rejected'].includes(o.status)) warn('status', 'حالة غير معروفة — تُعامل كمكتملة');
+    // المهمة المسحوبة أو المرفوضة لا يلزمها التحرك والوصول
+    for (const c of TEMPLATE_COLUMNS) if (c.required && !o[c.key] && !(status !== 'completed' && c.time && !['received_at', 'dispatched_at'].includes(c.key))) err(c.key, `حقل إلزامي ناقص: ${c.label}`);
+    if (!o.sector_code || !o.center_code) { if (o.team_code && !structure.teams.some(x => x.code === o.team_code)) { /* يُبلّغ عنه أدناه */ } else err('sector_code', 'رمز القطاع والمركز مطلوبان (أو فرقة مسجلة في الهيكل)'); }
     if (o.incident_ref) {
       if (seen.has(o.incident_ref)) { err('incident_ref', 'مرجع مكرر داخل الملف'); duplicates++; }
       else if (existingRefs.has(o.incident_ref)) { err('incident_ref', 'مرجع موجود مسبقًا في النظام'); duplicates++; }
@@ -119,10 +135,11 @@ export function validateRows(rawRows, ctx) {
     let code = null;
     if (o.incident_code) {
       code = codes.get(o.incident_code.toUpperCase()) || null;
-      if (!code) warn('incident_code', codes.size ? 'ترميز غير موجود في كتالوج الجهة — يُحفظ ويُطبق مستهدف الأولوية' : 'لم يُدخل كتالوج الترميز بعد — يُحفظ الترميز ويُطبق مستهدف الأولوية');
+      if (!code && !ctx.quietCodes) warn('incident_code', codes.size ? 'ترميز غير موجود في كتالوج الجهة — يُحفظ ويُطبق مستهدف الأولوية' : 'لم يُدخل كتالوج الترميز بعد — يُحفظ الترميز ويُطبق مستهدف الأولوية');
     }
     if (!o.priority && code) o.priority = code.priority;
-    if (!o.priority) err('priority', 'الأولوية مطلوبة (أو ترميز معروف تُستنتج منه)');
+    // الأولوية اختيارية: عند غيابها يُطبق المستهدف العام للمرحلة (يحدده المسؤول عن المستهدفات)
+    if (!o.priority) noPriority++;
     else if (!['P1', 'P2', 'P3'].includes(o.priority)) err('priority', 'أولوية غير صالحة');
     else if (code && code.priority !== o.priority) warn('priority', `الأولوية تختلف عن أولوية الترميز ${code.code} (${code.priority})`);
     const noteCodeList = [];
@@ -149,7 +166,7 @@ export function validateRows(rawRows, ctx) {
     // تسلسل المراحل وقيم غير منطقية
     let prev = null, prevKey = null;
     for (const e of EVENTS) {
-      const v = times[e.key]; if (!v) continue;
+      const v = times[e.key]; if (!v || e.noSeq) continue;
       if (prev) {
         const diff = (new Date(v) - new Date(prev)) / 60000;
         if (diff < 0) err(e.key, `التوقيت أسبق من المرحلة السابقة (${prevKey})`);
@@ -165,13 +182,15 @@ export function validateRows(rawRows, ctx) {
     }
     if (o.road_condition && !['normal', 'congested', 'unpaved', 'weather'].includes(o.road_condition)) warn('road_condition', 'قيمة غير معروفة — ستُهمل');
     if (o.team_readiness && !['at_center', 'returning'].includes(o.team_readiness)) warn('team_readiness', 'قيمة غير معروفة — ستُهمل');
-    if (!o.distance_km) warn('distance_km', 'المسافة غير متوفرة — ستُستبعد من تعديل المقارنة العادلة');
+    if (!o.distance_km && !ctx.quietCodes) warn('distance_km', 'المسافة غير متوفرة — ستُستبعد من تعديل المقارنة العادلة');
     issues.push(...rowIssues);
     const valid = !rowIssues.some(x => x.level === 'error');
     rows.push({
       line, valid,
       record: valid ? {
-        ref: o.incident_ref, sectorId: sector.id, centerId: center.id, teamId: team.id, type: o.type, priority: o.priority, times,
+        ref: o.incident_ref, incidentNo: o.incident_no ? o.incident_no.slice(0, 40) : null, sectorId: sector.id, centerId: center.id, teamId: team.id, type: o.type, priority: o.priority || null, times,
+        incidentLabel: o.incident_label ? sanitizeNote(o.incident_label).text.slice(0, 120) : null,
+        status, cancelReason: o.cancel_reason ? sanitizeNote(o.cancel_reason).text.slice(0, 120) : null,
         distanceKm: o.distance_km ? Number(o.distance_km) : null,
         road: ['normal', 'congested', 'unpaved', 'weather'].includes(o.road_condition) ? o.road_condition : null,
         hospitalWaitMin: o.hospital_wait_min ? Number(o.hospital_wait_min) : null,
@@ -184,5 +203,5 @@ export function validateRows(rawRows, ctx) {
     });
   });
   const errors = issues.filter(x => x.level === 'error').length, warnings = issues.filter(x => x.level === 'warning').length;
-  return { rows, issues, summary: { total: rows.length, valid: rows.filter(r => r.valid).length, errors, warnings, duplicates } };
+  return { rows, issues, summary: { total: rows.length, valid: rows.filter(r => r.valid).length, errors, warnings, duplicates, noPriority } };
 }

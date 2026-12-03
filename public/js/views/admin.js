@@ -66,8 +66,9 @@ async function targets(box) {
   const v = x => x == null ? '' : x;
   box.innerHTML = `<form id="tf" class="stack">
     <div class="alert ${s.approvalStatus === 'approved' ? 'ok' : 'warn'}">حالة الاعتماد: <b>${esc({ approved: 'معتمدة', demo_unapproved: 'قيم توضيحية لوضع العرض — غير معتمدة', pending_approval: 'معدّلة وبانتظار الاعتماد', not_configured: 'لم تُدخل بعد' }[s.approvalStatus])}</b>${s.approvedAt ? ` — ${esc(s.approvedByName || '')} ${fmtDT(s.approvedAt)}` : ''}. القيم الفارغة تعني «غير محددة» ولا يُحسب الالتزام لها.</div>
-    <section class="card"><header class="card-h"><h3>المستهدفات حسب الأولوية (بالدقائق)</h3></header><div class="tbl-wrap"><table class="tbl compact"><thead><tr><th>المرحلة</th>${S.structure.priorities.map(p => `<th>${esc(p.label)}</th>`).join('')}</tr></thead><tbody>
-      ${stages.map(st => `<tr><th scope="row">${esc(st.label)}</th>${['P1', 'P2', 'P3'].map(p => `<td><input type="number" step="0.5" min="0" name="t.${p}.${st.key}" value="${v(s.targets.byPriority[p][st.key])}" class="num-in"></td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <section class="card"><header class="card-h"><h3>المستهدفات حسب الأولوية (بالدقائق)</h3></header><div class="tbl-wrap"><table class="tbl compact"><thead><tr><th>المرحلة</th>${S.structure.priorities.map(p => `<th>${esc(p.label)}</th>`).join('')}<th>عام <small class="block muted">عند غياب الأولوية أو عدم تحديدها</small></th></tr></thead><tbody>
+      ${stages.map(st => `<tr><th scope="row">${esc(st.label)}</th>${['P1', 'P2', 'P3', 'ALL'].map(p => `<td><input type="number" step="0.05" min="0" name="t.${p}.${st.key}" value="${v(s.targets.byPriority[p]?.[st.key])}" class="num-in"></td>`).join('')}</tr>`).join('')}</tbody></table></div>
+      <p class="muted small">القيم بالدقائق (مثال: 60 ثانية = 1، 30 ثانية = 0.5). عمود «عام» يُطبق على البيانات التي لا تتضمن أولوية، مثل ملف تصدير نظام الترحيل.</p>
       <label>استثناءات حسب نوع البلاغ (JSON: النوع ← الأولوية ← المرحلة ← دقائق)<textarea name="byType" rows="3" dir="ltr">${esc(JSON.stringify(s.targets.byType, null, 0))}</textarea></label></section>
     <div class="grid-2">
       <section class="card"><header class="card-h"><h3>أوزان المؤشر المركب</h3></header><div class="row3">
@@ -94,8 +95,8 @@ async function targets(box) {
   const form = box.querySelector('#tf');
   form.addEventListener('submit', async e => {
     e.preventDefault();
-    const fd = new FormData(form), g = k => fd.get(k), body = { targets: { byPriority: { P1: {}, P2: {}, P3: {} } } };
-    for (const st of stages) for (const p of ['P1', 'P2', 'P3']) body.targets.byPriority[p][st.key] = g(`t.${p}.${st.key}`);
+    const fd = new FormData(form), g = k => fd.get(k), body = { targets: { byPriority: { P1: {}, P2: {}, P3: {}, ALL: {} } } };
+    for (const st of stages) for (const p of ['P1', 'P2', 'P3', 'ALL']) body.targets.byPriority[p][st.key] = g(`t.${p}.${st.key}`);
     try { body.targets.byType = JSON.parse(g('byType') || '{}'); } catch { return toast('صيغة JSON للاستثناءات غير صالحة', 'err'); }
     body.compositeWeights = { compliance: g('w.compliance'), p90: g('w.p90'), mean: g('w.mean') };
     body.trend = { stableMarginPct: g('tr.pct'), stableMarginPoints: g('tr.pts') };

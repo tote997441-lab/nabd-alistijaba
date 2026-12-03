@@ -330,6 +330,12 @@ function makeIncident(seq, s, center, team, recv, now, hospitals, settings, t0) 
   if (!transported && status === 'closed') times.available_at = new Date(t + logn(6, 0.3) * MIN).toISOString();
   if (status === 'closed' && times.available_at && new Date(times.available_at) > now) { times.available_at = null; status = 'transporting'; }
   if (status === 'closed' && !times.available_at) status = statusFromTimes(times);
+  // مباشرة الحالة بعد الوصول والإغلاق في النظام — مشتقة حتميًا من وقت الاستلام كي لا يتغير تسلسل الأرقام العشوائية لبقية البيانات
+  const hsh = ((recv / 1000) % 97) / 97;
+  times.patient_contact_at = times.on_scene_at ? new Date(Date.parse(times.on_scene_at) + (0.4 + hsh * hsh * 3.2) * MIN).toISOString() : null;
+  if (times.patient_contact_at && times.left_scene_at && times.patient_contact_at > times.left_scene_at) times.patient_contact_at = times.left_scene_at;
+  if (times.patient_contact_at && Date.parse(times.patient_contact_at) > now) times.patient_contact_at = null;
+  times.closed_at = status === 'closed' && times.available_at ? new Date(Date.parse(times.available_at) + 30000).toISOString() : null;
 
   const inc = {
     id: `INC-${String(seq).padStart(6, '0')}`, ref: `DEMO-${String(100000 + seq)}`, demo: true, source: 'demo',

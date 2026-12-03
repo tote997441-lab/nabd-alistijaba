@@ -35,6 +35,7 @@ export const PERMISSIONS = {
   'settings.targets': 'ضبط المستهدفات والأوزان والعتبات',
   'settings.targets.sector': 'ضبط مستهدفات القطاع (ضمن نطاق القطاع فقط)',
   'insights.view': 'تحليل المشاكل المتكررة من ملاحظات البلاغات (ضمن النطاق)',
+  'reports.executive': 'التقرير التنفيذي للمدراء (ضمن النطاق)',
   'settings.structure': 'إدارة القطاعات والمراكز والفرق',
   'settings.policy': 'إدارة سياسات الخصوصية والاحتفاظ والتصدير والجلسات',
   'users.manage': 'إدارة المستخدمين والأدوار',
@@ -57,13 +58,13 @@ export const ROLES = {
     perms: ['dashboard.public', 'team.view', 'incident.view', 'incident.location.exact', 'incident.correct',
       'map.view', 'delay.create', 'delay.view', 'delay.review', 'teamnote.write', 'teamnote.view',
       'forecast.view', 'alert.view', 'alert.ack', 'followup.respond', 'maintenance.view', 'supply.view',
-      'inventory.view', 'data.import', 'export.kpi', 'settings.targets.sector', 'insights.view'],
+      'inventory.view', 'data.import', 'export.kpi', 'settings.targets.sector', 'insights.view', 'reports.executive'],
   },
   operations_control: {
     label: 'التحكم العملياتي',
     scope: 'all',
     perms: ['dashboard.public', 'team.view', 'incident.view', 'incident.location.exact', 'map.view',
-      'delay.view', 'opsnote.write', 'forecast.view', 'alert.view', 'alert.ack', 'alert.escalate', 'data.import', 'insights.view'],
+      'delay.view', 'opsnote.write', 'forecast.view', 'alert.view', 'alert.ack', 'alert.escalate', 'data.import', 'insights.view', 'reports.executive'],
   },
   sectors_manager: {
     label: 'مدير القطاعات',
@@ -71,7 +72,7 @@ export const ROLES = {
     perms: ['dashboard.public', 'team.view', 'incident.view', 'incident.location.approx', 'map.view',
       'delay.view', 'teamnote.view', 'forecast.view', 'alert.view', 'alert.ack', 'followup.assign',
       'adminnote.write', 'maintenance.view', 'supply.view', 'inventory.view', 'data.import',
-      'export.kpi', 'settings.targets', 'insights.view'],
+      'export.kpi', 'settings.targets', 'insights.view', 'reports.executive'],
   },
   maintenance_officer: {
     label: 'مسؤول الصيانة',

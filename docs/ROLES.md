@@ -47,6 +47,7 @@
 | ضبط المستهدفات والأوزان والعتبات <br><small>`settings.targets`</small> |  |  |  | ✔ |  |  | ✔ |
 | تعديل مستهدفات قطاعه فقط <br><small>`settings.targets.sector`</small> |  | ✔ |  | ✔ |  |  |  |
 | تحليل المشاكل المتكررة من ملاحظات البلاغات <br><small>`insights.view`</small> |  | ✔ (قطاعه) | ✔ | ✔ |  |  |  |
+| التقرير التنفيذي للمدراء (قابل للطباعة PDF) <br><small>`reports.executive`</small> |  | ✔ (قطاعه) | ✔ | ✔ |  |  |  |
 | إدارة القطاعات والمراكز والفرق <br><small>`settings.structure`</small> |  |  |  |  |  |  | ✔ |
 | إدارة سياسات الخصوصية والاحتفاظ والتصدير والجلسات <br><small>`settings.policy`</small> |  |  |  |  |  |  | ✔ |
 | إدارة المستخدمين والأدوار <br><small>`users.manage`</small> |  |  |  |  |  |  | ✔ |

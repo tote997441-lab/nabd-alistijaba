@@ -6,7 +6,7 @@ import { targetFor, incStageDuration, trend, stageStats, codeIndex } from './kpi
 import { correctionsMap, filterIncidents, parseFilters } from './analytics.js';
 
 const AR_STOP = new Set(['في', 'من', 'على', 'الى', 'إلى', 'عن', 'مع', 'بعد', 'قبل', 'عند', 'تم', 'او', 'أو', 'ثم', 'كان', 'كانت', 'هذا', 'هذه', 'ذلك', 'التي', 'الذي', 'لا', 'لم', 'لن', 'قد', 'كل', 'غير', 'بسبب', 'اكثر', 'أكثر', 'وقت', 'الى', 'حتى', 'بين', 'فقط', 'جدا', 'جداً', 'يوجد', 'وجود', 'عدم', 'رقم']);
-const norm = w => w.replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة\b/g, 'ه').replace(/^و(?=ال)/, '');
+const norm = w => w.replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة$/, 'ه').replace(/^و(?=ال)/, '');
 
 function phrases(text) {
   const words = String(text).replace(/\[رقم محذوف\]/g, ' ').split(/[^؀-ۿa-zA-Z]+/).map(norm).filter(w => w.length >= 3 && !AR_STOP.has(w));

@@ -7,23 +7,27 @@ export const EVENTS = [
   { key: 'ack_at', label: 'استلام الفرقة للبلاغ' },
   { key: 'departed_at', label: 'تحرك الفرقة من المركز' },
   { key: 'on_scene_at', label: 'وصول الفرقة إلى موقع الحالة' },
+  { key: 'patient_contact_at', label: 'مباشرة الحالة' },
   { key: 'left_scene_at', label: 'مغادرة موقع الحالة' },
   { key: 'at_hospital_at', label: 'وصول الفرقة إلى المستشفى' },
   { key: 'handover_at', label: 'تسليم الحالة' },
   { key: 'available_at', label: 'مغادرة المستشفى والعودة للجاهزية' },
+  // الإغلاق في نظام الترحيل قد يسبق العودة للجاهزية أو يليها؛ لا يدخل في فحص التسلسل
+  { key: 'closed_at', label: 'إغلاق المهمة في النظام', noSeq: true },
 ];
 
 // كل مرحلة = الزمن بين حدثين متتاليين؛ «response» مرحلة مركبة من الاستلام إلى الوصول
 export const STAGES = [
-  { key: 'dispatch', from: 0, to: 1, label: 'زمن الترحيل', short: 'الترحيل' },
-  { key: 'ack', from: 1, to: 2, label: 'زمن استلام الفرقة', short: 'الاستلام' },
-  { key: 'departure', from: 2, to: 3, label: 'زمن التحرك', short: 'التحرك' },
-  { key: 'travel', from: 3, to: 4, label: 'زمن الوصول للموقع', short: 'الوصول' },
-  { key: 'scene', from: 4, to: 5, label: 'زمن البقاء في الموقع', short: 'الموقع' },
-  { key: 'transport', from: 5, to: 6, label: 'زمن النقل للمستشفى', short: 'النقل' },
-  { key: 'handover', from: 6, to: 7, label: 'زمن التسليم', short: 'التسليم' },
-  { key: 'turnaround', from: 7, to: 8, label: 'زمن العودة للجاهزية', short: 'الجاهزية' },
-  { key: 'response', from: 0, to: 4, label: 'زمن الاستجابة الكلي (الاستلام ← الوصول)', short: 'الاستجابة' },
+  { key: 'dispatch', from: 'received_at', to: 'dispatched_at', label: 'زمن الترحيل', short: 'الترحيل' },
+  { key: 'ack', from: 'dispatched_at', to: 'ack_at', label: 'زمن استلام الفرقة', short: 'الاستلام' },
+  { key: 'departure', from: 'ack_at', to: 'departed_at', label: 'زمن التحرك', short: 'التحرك' },
+  { key: 'travel', from: 'departed_at', to: 'on_scene_at', label: 'زمن الوصول للموقع', short: 'الوصول' },
+  { key: 'contact', from: 'on_scene_at', to: 'patient_contact_at', label: 'زمن المباشرة (الوصول ← مباشرة الحالة)', short: 'المباشرة' },
+  { key: 'scene', from: 'on_scene_at', to: 'left_scene_at', label: 'زمن البقاء في الموقع', short: 'الموقع' },
+  { key: 'transport', from: 'left_scene_at', to: 'at_hospital_at', label: 'زمن النقل للمستشفى', short: 'النقل' },
+  { key: 'handover', from: 'at_hospital_at', to: 'handover_at', label: 'زمن التسليم', short: 'التسليم' },
+  { key: 'turnaround', from: 'handover_at', to: 'available_at', label: 'زمن العودة للجاهزية', short: 'الجاهزية' },
+  { key: 'response', from: 'received_at', to: 'on_scene_at', label: 'زمن الاستجابة الكلي (الاستلام ← الوصول)', short: 'الاستجابة' },
 ];
 export const STAGE_BY_KEY = Object.fromEntries(STAGES.map(s => [s.key, s]));
 
@@ -39,7 +43,7 @@ export function effectiveTimes(inc, corrections) {
 }
 
 export function stageDuration(times, stage) {
-  const a = times[EVENTS[stage.from].key], b = times[EVENTS[stage.to].key];
+  const a = times[stage.from], b = times[stage.to];
   if (!a || !b) return null;
   const d = (new Date(b) - new Date(a)) / MIN;
   return Number.isFinite(d) && d >= 0 ? d : null;
@@ -54,14 +58,17 @@ export function codeIndex(settings) {
 }
 
 export function targetFor(settings, inc, stageKey) {
-  // الأولوية: مستهدف القطاع (إن ضبطه المشرف) ← مستهدف ترميز البلاغ ← استثناء نوع البلاغ ← المستهدف العام حسب الأولوية
+  // الأولوية: مستهدف القطاع (إن ضبطه المشرف) ← مستهدف ترميز البلاغ ← استثناء نوع البلاغ ← مستهدف الأولوية ← المستهدف العام للمرحلة
   const sec = settings.targets.bySector?.[inc.sectorId]?.[inc.priority]?.[stageKey];
   if (sec != null) return sec;
   if (inc.incidentCode) { const c = codeIndex(settings).get(inc.incidentCode)?.targets?.[stageKey]; if (c != null && c !== '') return Number(c); }
   const bt = settings.targets.byType?.[inc.type]?.[inc.priority]?.[stageKey];
   if (bt != null) return bt;
   const v = settings.targets.byPriority?.[inc.priority]?.[stageKey];
-  return v == null || v === '' ? null : Number(v);
+  if (v != null && v !== '') return Number(v);
+  // المستهدف العام للمرحلة: يُطبق عند غياب الأولوية في البيانات أو عدم تحديد مستهدف لها
+  const g = settings.targets.byPriority?.ALL?.[stageKey];
+  return g == null || g === '' ? null : Number(g);
 }
 
 function quantile(sorted, q) {
@@ -92,6 +99,7 @@ export function incStageDuration(inc, stageKey, corrections) {
 const round1 = v => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10) / 10);
 
 // إحصاءات مرحلة لمجموعة بلاغات
+const round2 = v => v == null || !Number.isFinite(v) ? null : Math.round(v * 100) / 100;
 export function stageStats(incidents, stageKey, settings, corrections) {
   const stage = STAGE_BY_KEY[stageKey];
   const durs = [], ratios = [];
@@ -127,7 +135,8 @@ export function stageStats(incidents, stageKey, settings, corrections) {
   }
   return {
     stage: stageKey, n, withTarget,
-    mean: round1(mean), median: round1(quantile(durs, 0.5)), p90: round1(quantile(durs, 0.9)),
+    // دقة 0.01 دقيقة (أقل من ثانية) لأن مراحل مثل التحرك والمباشرة تُقاس بالثواني
+    mean: round2(mean), median: round2(quantile(durs, 0.5)), p90: round2(quantile(durs, 0.9)),
     compliance: round1(compliance), breaches, score: round1(score),
     delayReasons: reasons,
     targetStatus: withTarget ? 'set' : 'not_set',

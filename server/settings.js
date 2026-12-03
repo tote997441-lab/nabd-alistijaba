@@ -2,7 +2,7 @@
 // ولا يحسب التطبيق نسب الالتزام قبل أن تُدخلها الجهة وتعتمدها.
 // في وضع العرض تُستخدم قيم توضيحية موسومة بأنها «غير معتمدة».
 
-export const STAGE_KEYS = ['dispatch', 'ack', 'departure', 'travel', 'scene', 'transport', 'handover', 'turnaround', 'response'];
+export const STAGE_KEYS = ['dispatch', 'ack', 'departure', 'travel', 'contact', 'scene', 'transport', 'handover', 'turnaround', 'response'];
 export const PRIORITIES = [
   { key: 'P1', label: 'أولوية 1 — حرجة' },
   { key: 'P2', label: 'أولوية 2 — عاجلة' },
@@ -56,16 +56,17 @@ function demoNoteCodes() {
 
 function emptyTargets() {
   const t = {};
-  for (const p of PRIORITIES) { t[p.key] = {}; for (const s of STAGE_KEYS) t[p.key][s] = null; }
+  for (const p of [...PRIORITIES.map(x => x.key), 'ALL']) { t[p] = {}; for (const s of STAGE_KEYS) t[p][s] = null; }
   return t;
 }
 
 // قيم توضيحية لوضع العرض فقط (بالدقائق) — ليست مستهدفات معتمدة لأي جهة
 function demoTargets() {
   return {
-    P1: { dispatch: 2, ack: 1, departure: 2, travel: 12, scene: 15, transport: 20, handover: 15, turnaround: 20, response: 15 },
-    P2: { dispatch: 3, ack: 2, departure: 3, travel: 18, scene: 20, transport: 25, handover: 20, turnaround: 25, response: 22 },
-    P3: { dispatch: 5, ack: 3, departure: 5, travel: 30, scene: 25, transport: 30, handover: 25, turnaround: 30, response: 40 },
+    P1: { dispatch: 2, ack: 1, departure: 2, travel: 12, contact: 2, scene: 15, transport: 20, handover: 15, turnaround: 20, response: 15 },
+    P2: { dispatch: 3, ack: 2, departure: 3, travel: 18, contact: 2, scene: 20, transport: 25, handover: 20, turnaround: 25, response: 22 },
+    P3: { dispatch: 5, ack: 3, departure: 5, travel: 30, contact: 3, scene: 25, transport: 30, handover: 25, turnaround: 30, response: 40 },
+    ALL: Object.fromEntries(STAGE_KEYS.map(k => [k, null])),
   };
 }
 

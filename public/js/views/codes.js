@@ -19,12 +19,12 @@ export async function codesEditor(el) {
         ترتيب التطبيق: مستهدف القطاع (إن ضبطه المشرف) ← مستهدف الترميز ← نوع البلاغ ← الأولوية العامة.${d.demo ? ' <b>القائمة الحالية توضيحية لوضع العرض وليست ترميز أي جهة.</b>' : ''}</p>
       <div class="tbl-wrap"><table class="tbl compact codes-tbl" id="incT"><thead><tr><th>الترميز</th><th>الوصف</th><th>نوع البلاغ</th><th>الأولوية</th><th>مستهدف الاستجابة (د)</th><th>فعّال</th><th></th></tr></thead><tbody>
         ${inc.map((c, i) => `<tr data-i="${i}"><td><input name="code" value="${esc(c.code)}" dir="ltr" maxlength="20" ${ro}></td><td><input name="label" value="${esc(c.label)}" maxlength="120" ${ro}></td>
-          <td>${sel('type', types, c.type, '—')}</td><td>${sel('priority', PR.map(p => ({ value: p, label: p })), c.priority)}</td>
+          <td>${sel('type', types, c.type, '—')}</td><td>${sel('priority', PR.map(p => ({ value: p, label: p })), c.priority, '—')}</td>
           <td><input type="number" name="response" min="0.5" max="600" step="0.5" value="${esc(c.response)}" class="num-in" ${ro}></td>
           <td><input type="checkbox" name="active" ${c.active !== false ? 'checked' : ''} ${ro}></td><td>${d.canEdit ? `<button type="button" class="btn ghost sm" data-del-inc="${i}" aria-label="حذف">✕</button>` : ''}</td></tr>`).join('')}
       </tbody></table></div>
       ${d.canEdit ? `<div class="btn-row"><button type="button" class="btn sm" id="addInc">+ ترميز</button>
-        <details class="sub"><summary>لصق من Excel</summary><p class="muted small">انسخ الأعمدة بالترتيب: الترميز، الوصف، الأولوية (P1/P2/P3)، مستهدف الاستجابة بالدقائق، نوع البلاغ (اختياري). كل صف في سطر.</p>
+        <details class="sub"><summary>لصق من Excel</summary><p class="muted small">انسخ الأعمدة بالترتيب: الترميز، الوصف، الأولوية (P1/P2/P3 أو فارغ)، مستهدف الاستجابة بالدقائق، نوع البلاغ (اختياري). كل صف في سطر.</p>
           <textarea id="pasteInc" rows="4" dir="auto" placeholder="C01	توقف قلب	P1	14"></textarea><button type="button" class="btn sm" id="doPasteInc">إضافة الصفوف</button></details></div>` : ''}
     </section>
     <section class="card"><header class="card-h"><h3>ترميز ملاحظات البلاغ (المشاكل)</h3>${badge(`${num(notes.length)} ترميز`, 'info')}</header>
@@ -55,14 +55,14 @@ export async function codesEditor(el) {
 
   function bind() {
     if (!d.canEdit) return;
-    el.querySelector('#addInc').onclick = () => { collect(); inc.push({ code: '', label: '', priority: 'P2', response: '', active: true }); draw(); };
+    el.querySelector('#addInc').onclick = () => { collect(); inc.push({ code: '', label: '', priority: '', response: '', active: true }); draw(); };
     el.querySelector('#addNote').onclick = () => { collect(); notes.push({ code: '', label: '', reason: 'other', active: true }); draw(); };
     el.querySelectorAll('[data-del-inc]').forEach(b => b.onclick = () => { collect(); inc.splice(+b.dataset.delInc, 1); draw(); });
     el.querySelectorAll('[data-del-note]').forEach(b => b.onclick = () => { collect(); notes.splice(+b.dataset.delNote, 1); draw(); });
     el.querySelector('#doPasteInc').onclick = () => {
       collect();
       for (const [code, label, priority, response, type] of parse(el.querySelector('#pasteInc').value)) {
-        const row = { code: code.toUpperCase(), label: label || code, priority: PR.includes((priority || '').toUpperCase()) ? priority.toUpperCase() : 'P2', response: response || '', type: types.find(t => t.value === type || t.label === type)?.value || '', active: true };
+        const row = { code: code.toUpperCase(), label: label || code, priority: PR.includes((priority || '').toUpperCase()) ? priority.toUpperCase() : '', response: response || '', type: types.find(t => t.value === type || t.label === type)?.value || '', active: true };
         const at = inc.findIndex(x => x.code === row.code); if (at >= 0) inc[at] = row; else inc.push(row);
       }
       draw(); toast('أُضيفت الصفوف — راجعها ثم احفظ');
@@ -80,7 +80,7 @@ export async function codesEditor(el) {
       const fd = Object.fromEntries(new FormData(e.target));
       try {
         const r = await api('/api/settings/codes', { method: 'PUT', body: {
-          incidentCodes: inc.filter(c => c.code).map(c => ({ code: c.code, label: c.label, type: c.type || null, priority: c.priority, targets: c.response ? { response: Number(c.response) } : {}, active: c.active })),
+          incidentCodes: inc.filter(c => c.code).map(c => ({ code: c.code, label: c.label, type: c.type || null, priority: c.priority || null, targets: c.response ? { response: Number(c.response) } : {}, active: c.active })),
           noteCodes: notes.filter(c => c.code).map(c => ({ code: c.code, label: c.label, stage: c.stage || null, reason: c.reason, owner: c.owner, active: c.active })),
           repeatThreshold: fd.repeatThreshold, reason: fd.reason } });
         toast(`حُفظ الكتالوج: ${r.incidentCodes} ترميز بلاغ، ${r.noteCodes} ترميز ملاحظة`);

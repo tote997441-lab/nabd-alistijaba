@@ -82,3 +82,14 @@ test('مستهدف ترميز البلاغ يسبق النوع والأولوي�
   s.targets.bySector = { NJ: { P1: { response: 30 } } };
   assert.equal(targetFor(s, inc, 'response'), 30);
 });
+
+test('محوّل التصدير: التاريخ الأمريكي، اليوم أولًا عند الحاجة، وتصنيف النوع', async () => {
+  const { toIsoLocal, guessType } = await import('../server/dispatch-export.js');
+  assert.equal(toIsoLocal(' 1/31/2026 3:17:55 PM'), '2026-01-31 15:17:55');
+  assert.equal(toIsoLocal('1/31/2026 12:05:00 AM'), '2026-01-31 00:05:00');
+  assert.equal(toIsoLocal('31/1/2026 13:05', true), '2026-01-31 13:05:00');
+  assert.equal(toIsoLocal('2026-01-31 10:00:00'), '2026-01-31 10:00:00');
+  assert.equal(guessType('تصادم مروري / حادثة مواصلات'), 'rta');
+  assert.equal(guessType('ألم الظهر (غير مرتبط بإصابة)'), 'medical');
+  assert.equal(guessType('سقوط'), 'trauma');
+});
