@@ -248,3 +248,17 @@ test('كتالوج الترميز: يعدّله المسؤول عن المسته
   assert.ok(after.compliance > before.compliance && after.target === 120);
   await m('/api/settings/codes', 'PUT', { incidentCodes: cur.incidentCodes, noteCodes: cur.noteCodes, reason: 'إرجاع' });
 });
+
+test('قالب Excel الفارغ: يُنزَّل لمن يملك الرفع، ومعاينته بلا صفوف بيانات', async () => {
+  const s = await session('demo.supervisor');
+  const login = await fetch(B + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'nabd' }, body: JSON.stringify({ username: 'demo.supervisor', password: 'Demo@2026' }) });
+  const cookie = login.headers.get('set-cookie').split(';')[0];
+  const r = await fetch(B + '/api/import/template.xlsx', { headers: { cookie } });
+  assert.equal(r.status, 200);
+  const buf = Buffer.from(await r.arrayBuffer());
+  assert.equal(buf.subarray(0, 2).toString(), 'PK');
+  const p = await s('/api/import/preview', 'POST', { filename: 'نموذج.xlsx', contentBase64: buf.toString('base64'), source: 'اختبار' });
+  assert.equal(p.body.summary.total, 0);
+  assert.ok(p.body.issues.some(i => i.msg.includes('لا توجد صفوف')));
+  assert.equal((await (await session('demo.medic'))('/api/import/template.xlsx')).status, 403);
+});

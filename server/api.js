@@ -1,5 +1,7 @@
 // واجهات API. كل مسار يتحقق من الصلاحية ونطاق السجل على الخادم، وتُصفّى الحقول قبل الإرسال.
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { store } from './store.js';
 import { config } from './config.js';
 import { ROLES, PERMISSIONS, can, assertCan, inScope, scopeLabel, locationFor, effectivePermissions, ForbiddenError } from './rbac.js';
@@ -668,6 +670,8 @@ r('POST', '/api/notifications/read', ({ user, body }) => {
 
 // ================= رفع البيانات =================
 r('GET', '/api/import/template', ({ user }) => { need(user, 'data.import'); return { __raw: templateCsv(), type: 'text/csv; charset=utf-8', filename: 'nabd-incidents-template.csv' }; });
+const XLSX_TEMPLATE = fileURLToPath(new URL('../templates/nabd-import-template.xlsx', import.meta.url));
+r('GET', '/api/import/template.xlsx', ({ user }) => { need(user, 'data.import'); return { __raw: fs.readFileSync(XLSX_TEMPLATE), type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', filename: 'nabd-import-template.xlsx' }; });
 r('GET', '/api/import/columns', ({ user }) => { need(user, 'data.import'); return TEMPLATE_COLUMNS; });
 r('GET', '/api/import/batches', ({ user }) => {
   need(user, 'data.import');

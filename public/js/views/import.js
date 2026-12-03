@@ -9,7 +9,7 @@ export async function render(root) {
     const batches = await api('/api/import/batches');
     root.innerHTML = `
       <div class="grid-2-1">
-        <section class="card"><header class="card-h"><h3>رفع ملف بيانات البلاغات</h3><a class="btn ghost sm" href="/api/import/template">⇩ تنزيل القالب (CSV)</a></header>
+        <section class="card"><header class="card-h"><h3>رفع ملف بيانات البلاغات</h3><span class="btn-row"><a class="btn sm" href="/api/import/template.xlsx">⇩ قالب Excel</a><a class="btn ghost sm" href="/api/import/template">⇩ CSV</a></span></header>
           <form id="up" class="stack">
             <label>الملف (CSV أو Excel ‎.xlsx وفق القالب)<input type="file" name="file" accept=".csv,.xlsx,text/csv" required></label>
             <label>مصدر الملف<input name="source" placeholder="مثال: تصدير معتمد من نظام التحكم — أسبوع 48" required></label>

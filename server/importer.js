@@ -60,9 +60,12 @@ export function parseCsv(text) {
   return rows.filter(r => r.some(c => String(c).trim() !== ''));
 }
 
+// يتجاهل الصفوف الفارغة كليًا (قالب Excel منسّق مسبقًا لألف صف) مع الإبقاء على صف العناوين
+const dropBlank = rows => rows.filter((r, i) => i === 0 || r.some(v => String(v ?? '').trim() !== ''));
+
 export function parseFile(filename, buf) {
-  if (/\.xlsx$/i.test(filename)) return readXlsx(buf);
-  if (/\.(csv|txt)$/i.test(filename)) return parseCsv(buf.toString('utf8'));
+  if (/\.xlsx$/i.test(filename)) return dropBlank(readXlsx(buf));
+  if (/\.(csv|txt)$/i.test(filename)) return dropBlank(parseCsv(buf.toString('utf8')));
   throw new Error('صيغة غير مدعومة. استخدم CSV أو Excel (.xlsx) وفق القالب.');
 }
 
@@ -85,6 +88,7 @@ export function validateRows(rawRows, ctx) {
   const missingCols = TEMPLATE_COLUMNS.filter(c => c.required && !header.includes(c.key));
   for (const c of missingCols) issues.push({ row: 1, level: 'error', field: c.key, msg: `عمود إلزامي مفقود: ${c.label}` });
   if (missingCols.length || issues.length) return { rows: [], issues, summary: { total: rawRows.length - 1, valid: 0, errors: issues.length, warnings: 0, duplicates: 0 } };
+  if (rawRows.length < 2) return { rows: [], issues: [{ row: 0, level: 'error', field: '', msg: 'لا توجد صفوف بيانات تحت صف العناوين' }], summary: { total: 0, valid: 0, errors: 1, warnings: 0, duplicates: 0 } };
 
   const types = new Set(settings.incidentTypes.map(t => t.key));
   const codes = new Map((settings.incidentCodes || []).filter(c => c.active !== false).map(c => [c.code.toUpperCase(), c]));

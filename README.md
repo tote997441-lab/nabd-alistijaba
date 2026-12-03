@@ -87,7 +87,7 @@ TEST_DATABASE_URL=postgres://user:pass@localhost:5432/nabd_test npm test
 server/   خادم Node.js بلا اعتماديات: api.js (المسارات)، rbac.js (الصلاحيات)، kpi.js و analytics.js (المؤشرات)،
           forecast.js (التنبؤ)، importer.js و xlsx.js (الرفع)، store.js (المخزن المشفر)، seed-demo.js (العرض فقط)
 public/   واجهة SPA بوحدات ES بلا خطوة بناء: js/app.js، js/views/*، css/app.css
-docs/     التوثيق     test/  الاختبارات     templates/  قالب الرفع
+docs/     التوثيق     test/  الاختبارات     templates/  قالب الرفع (nabd-import-template.xlsx فارغ + CSV من الواجهة)
 ```
 طبقة المخزن (`store.js`) مصممة لتُستبدل بقاعدة بيانات مؤسسية، مثل PostgreSQL مع تشفير على مستوى القرص، دون تغيير طبقة API.
 
