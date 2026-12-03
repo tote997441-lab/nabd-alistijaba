@@ -321,3 +321,4 @@ tr.muted td { opacity: .65; }
   .report { font-size: 11px; }
   @page { size: A4; margin: 12mm; }
 }
+.install-app { width: 100%; margin-block: 8px; }

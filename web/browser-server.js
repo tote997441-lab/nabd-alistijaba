@@ -5,6 +5,7 @@ import { getSession } from '../server/auth.js';
 import { match, runAlertCycle } from '../server/api.js';
 import { seedDemo } from '../server/seed-demo.js';
 
+globalThis.__NABD_BROWSER_DEMO__ = true; // نسخة العرض لا تُثبَّت كتطبيق
 seedDemo();
 try { runAlertCycle(); } catch (e) { console.error(e); }
 setInterval(() => { try { runAlertCycle(); } catch (e) { console.error(e); } }, 10 * 60000);

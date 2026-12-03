@@ -74,6 +74,7 @@ function shell() {
       <nav>${navItems().map(n => `<a href="${n.href}" data-nav><span class="ni">${n.icon}</span>${esc(n.label)}</a>`).join('')}</nav>
       <div class="side-foot">
         <div class="who"><b>${esc(S.me.displayName)}</b><small>${esc(S.me.roleLabel)}</small><small>${esc(S.me.scopeLabel)}</small></div>
+        ${installBtn()}
         <button class="btn ghost sm" id="logout">تسجيل الخروج</button>
       </div>
     </aside>
@@ -90,6 +91,7 @@ function shell() {
       <main id="view" tabindex="-1"></main>
     </div>
   </div>`;
+  bindInstall(app);
   $('#logout').onclick = async () => { await api('/api/auth/logout', { method: 'POST' }).catch(() => {}); location.hash = ''; location.reload(); };
   $('#menuBtn').onclick = () => $('#sidebar').classList.toggle('open');
   $('#bell').onclick = toggleNotifs;
@@ -199,6 +201,7 @@ function loginView(msg = '') {
         <label>كلمة المرور<input name="password" type="password" required autocomplete="current-password" dir="ltr"></label>
         <button class="btn primary block">تسجيل الدخول</button>
       </form>
+      ${installBtn()}
       <p class="muted small">تنتهي الجلسة تلقائيًا بعد فترة عدم نشاط تحددها سياسة الجهة. كل دخول مسجّل في سجل التدقيق.</p>
     </section>
     ${m.isDemo ? `<section class="login-card demo-accounts">
@@ -207,6 +210,7 @@ function loginView(msg = '') {
       <ul>${m.demoAccounts.map(a => `<li><button class="acct" data-u="${esc(a.username)}"><b>${esc(a.roleLabel)}</b><span>${esc(a.displayName)}</span><code dir="ltr">${esc(a.username)}</code></button></li>`).join('')}</ul>
     </section>` : ''}
   </div>`;
+  bindInstall($('#app'));
   const form = $('#loginForm');
   $$('.acct').forEach(b => b.addEventListener('click', () => { form.username.value = b.dataset.u; form.password.value = m.demoPassword; form.requestSubmit(); }));
   form.addEventListener('submit', async e => {
@@ -214,6 +218,26 @@ function loginView(msg = '') {
     try { await api('/api/auth/login', { method: 'POST', body: Object.fromEntries(new FormData(form)) }); await boot(); }
     catch (err) { toast(err.message, 'err'); }
   });
+}
+
+// ===== التثبيت كتطبيق (PWA) =====
+// يُثبَّت من المتصفح على الجوال أو الكمبيوتر عند فتحه عبر HTTPS من خادم الجهة. لا تُخزَّن بيانات تشغيلية على الجهاز.
+let installEvt = null;
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const canInstall = () => !globalThis.__NABD_BROWSER_DEMO__ && !standalone() && !!(installEvt || isIOS());
+function installBtn() { return `<button type="button" class="btn sm install-app" data-install ${canInstall() ? '' : 'hidden'}>⬇ تثبيت التطبيق</button>`; }
+function bindInstall(root) {
+  $$('[data-install]', root).forEach(b => b.addEventListener('click', async () => {
+    if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice; if (r.outcome === 'accepted') { installEvt = null; refreshInstall(); } return; }
+    if (isIOS()) toast('في Safari: اضغط زر المشاركة ثم «إضافة إلى الشاشة الرئيسية».');
+  }));
+}
+function refreshInstall() { $$('[data-install]').forEach(b => (b.hidden = !canInstall())); }
+if (!globalThis.__NABD_BROWSER_DEMO__ && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; refreshInstall(); });
+  window.addEventListener('appinstalled', () => { installEvt = null; refreshInstall(); toast('تم تثبيت التطبيق.'); });
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 }
 
 let pollTimer = null;
