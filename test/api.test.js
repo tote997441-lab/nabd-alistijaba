@@ -137,7 +137,8 @@ test('رفع البيانات: معاينة ثم اعتماد يضيف البل�
 
 test('التنبيهات: الاطلاع والإجراء يُسجّلان، والتحكم العملياتي يرى القطاعات الأربعة', async () => {
   const o = await session('demo.ops');
-  const al = await o('/api/alerts');
+  // دورة التنبيه الأولى تعمل بعد ثانيتين من بدء الخادم
+  let al; for (let i = 0; i < 40; i++) { al = await o('/api/alerts'); if (new Set(al.body.items.map(a => a.sectorId)).size >= 2) break; await new Promise(r => setTimeout(r, 250)); }
   assert.ok(new Set(al.body.items.map(a => a.sectorId)).size >= 2);
   const s = await session('demo.supervisor');
   const mine = (await s('/api/alerts')).body.items;
@@ -193,4 +194,57 @@ test('الفترات الطويلة: ربع سنة أسبوعي وسنة شهر�
   const y = await s('/api/sectors/NJ?days=365');
   assert.equal(y.body.series.granularity, 'month');
   assert.ok(y.body.series.sector.length >= 12 && y.body.series.sector.length <= 13);
+});
+
+test('الترميز والملاحظات في الرفع: الأولوية من الترميز، حذف الأرقام، والتحكم العملياتي يرفع', async () => {
+  const o = await session('demo.ops');
+  const tpl = (await o('/api/import/template')).body;
+  const [head, row] = tpl.replace(/^﻿/, '').trim().split('\n');
+  const cols = head.split(','), vals = row.split(',');
+  const set = (k, v) => { vals[cols.indexOf(k)] = v; };
+  set('incident_ref', 'EXT-CODE-1'); set('incident_code', 'C01'); set('priority', ''); set('note_code', 'N06|X99');
+  set('notes', 'العنوان غير واضح وتم الاتصال على 0551234567');
+  const p = await o('/api/import/preview', 'POST', { filename: 'c.csv', contentBase64: Buffer.from(head + '\n' + vals.join(',') + '\n').toString('base64'), source: 'اختبار الترميز' });
+  assert.equal(p.status, 200);
+  assert.equal(p.body.summary.valid, 1);
+  const msgs = JSON.stringify(p.body.issues);
+  assert.ok(msgs.includes('حُذفت أرقام طويلة'));
+  assert.ok(msgs.includes('X99'));
+  assert.ok(!JSON.stringify(p.body).includes('0551234567'));
+  assert.equal((await o(`/api/import/${p.body.batchId}/approve`, 'POST')).body.added, 1);
+});
+
+test('المشاكل المتكررة: للمشرفين والمدراء فقط، والمشرف يرى قطاعه فقط', async () => {
+  assert.equal((await (await session('demo.medic'))('/api/insights/recurring')).status, 403);
+  assert.equal((await (await session('demo.maintenance'))('/api/insights/recurring')).status, 403);
+  const s = await session('demo.supervisor');
+  const r = await s('/api/insights/recurring?days=30');
+  assert.equal(r.status, 200);
+  assert.equal(r.body.sectorId, 'NJ');
+  assert.ok(r.body.codes.length && r.body.codes[0].n >= r.body.codes.at(-1).n);
+  assert.ok(r.body.repeated.every(x => x.sectorId === 'NJ'));
+  assert.equal((await s('/api/insights/recurring?sectorId=SH')).status, 403);
+  const txt = JSON.stringify(r.body);
+  for (const k of ['DEMO-1', 'patientRef', 'ref"']) assert.ok(!txt.includes(k));
+  const m = await session('demo.manager');
+  const all = await m('/api/insights/recurring?days=30');
+  assert.equal(all.status, 200); assert.equal(all.body.sectorId, '');
+  assert.equal((await (await session('demo.ops'))('/api/insights/recurring')).status, 200);
+});
+
+test('كتالوج الترميز: يعدّله المسؤول عن المستهدفات فقط مع سبب، ومستهدف الترميز يُطبق', async () => {
+  const s = await session('demo.supervisor');
+  assert.equal((await s('/api/settings/codes')).status, 200);
+  assert.equal((await s('/api/settings/codes', 'PUT', { incidentCodes: [], reason: 'x' })).status, 403);
+  const m = await session('demo.manager');
+  const cur = (await m('/api/settings/codes')).body;
+  assert.equal((await m('/api/settings/codes', 'PUT', { incidentCodes: cur.incidentCodes })).status, 400);
+  assert.equal((await m('/api/settings/codes', 'PUT', { incidentCodes: [{ code: 'A1', priority: 'P9' }], reason: 'خطأ' })).status, 400);
+  const before = (await m('/api/insights/recurring?days=30')).body.incidentCodes.find(c => c.code === 'C01');
+  const ic = cur.incidentCodes.map(c => c.code === 'C01' ? { ...c, targets: { response: 120 } } : c);
+  const ok = await m('/api/settings/codes', 'PUT', { incidentCodes: ic, noteCodes: cur.noteCodes, reason: 'اختبار مستهدف الترميز' });
+  assert.equal(ok.status, 200);
+  const after = (await m('/api/insights/recurring?days=30')).body.incidentCodes.find(c => c.code === 'C01');
+  assert.ok(after.compliance > before.compliance && after.target === 120);
+  await m('/api/settings/codes', 'PUT', { incidentCodes: cur.incidentCodes, noteCodes: cur.noteCodes, reason: 'إرجاع' });
 });

@@ -271,3 +271,16 @@ details summary { cursor: pointer; color: var(--primary); font-size: .86rem; }
 details.sub { margin-top: 10px; } details.sub summary { cursor: pointer; color: var(--primary); font-size: .88rem; }
 @media (max-width: 640px) { .comp-mine { grid-template-columns: repeat(2, minmax(0, 1fr)); } .comp-tools select { width: 100%; } }
 .st-card .num-in::placeholder { color: var(--muted); opacity: .55; } .st-card .num-in.set { border-color: var(--primary); background: var(--primary-soft); font-weight: 600; }
+
+/* المشاكل المتكررة وكتالوج الترميز */
+.kpi-txt { font-size: 1.1rem; line-height: 1.4; display: block; }
+.pbar { display: inline-block; width: 64px; height: 7px; border-radius: 4px; background: var(--surface-2); vertical-align: middle; overflow: hidden; }
+.pbar i { display: block; height: 100%; border-radius: 4px; background: var(--muted); }
+.pbar.ok i { background: var(--good, #2e7d32); } .pbar.mid i { background: var(--warn, #b26a00); } .pbar.bad i { background: var(--bad, #c62828); }
+.ins-tbl td { vertical-align: top; }
+.rep-list li { display: grid; gap: 3px; }
+.codes-tbl input:not([type=checkbox]), .codes-tbl select { width: 100%; min-width: 70px; }
+.codes-tbl input[name=label], .codes-tbl input[name=owner] { min-width: 160px; }
+.ins-tbl td:first-child { min-width: 150px; } .ins-tbl td.aff span { display: block; white-space: nowrap; }
+.ins-tbl td:nth-child(2) small { white-space: nowrap; }
+.assign-btn { display: flex; margin-top: 8px; }

@@ -28,6 +28,7 @@ const views = {
   supply: () => import('./views/requests.js'),
   import: () => import('./views/import.js'),
   admin: () => import('./views/admin.js'),
+  insights: () => import('./views/insights.js'),
 };
 
 function navItems() {
@@ -40,6 +41,7 @@ function navItems() {
     { href: '#/map', label: 'خريطة البلاغات', icon: '⌖', show: can('map.view') },
     { href: '#/forecast', label: 'توقع الذروة والتنبيهات', icon: '△', show: can('forecast.view') },
     { href: '#/delays', label: 'سجل ملاحظات التأخير', icon: '✎', show: can('delay.view') },
+    { href: '#/insights', label: 'المشاكل المتكررة', icon: '⟲', show: can('insights.view') },
     { href: '#/maintenance', label: 'طلبات الصيانة', icon: '⚙', show: can('maintenance.view') || can('maintenance.manage') || can('maintenance.create') },
     { href: '#/supply', label: 'التموين الطبي', icon: '✚', show: can('supply.view') || can('supply.manage') || can('supply.create') },
     { href: '#/import', label: 'رفع البيانات', icon: '⇪', show: can('data.import') },

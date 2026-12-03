@@ -1,5 +1,6 @@
 // 11) الإدارة: المستخدمون والأدوار، المستهدفات والأوزان والعتبات، الهيكل، السياسات، التكاملات، التفويضات، وسجل التدقيق.
 import { sectorTargetsOverview } from './sectortargets.js';
+import { codesEditor } from './codes.js';
 import { api, qs, esc, num, fmtDT, badge, modal, toast, emptyState, options } from '../ui.js';
 import { S, can, setTitle, sectorName, centerName, teamName, stageLabel } from '../app.js';
 
@@ -7,6 +8,7 @@ const TABS = [
   { k: 'users', label: 'المستخدمون', perm: () => can('users.manage') },
   { k: 'roles', label: 'الأدوار والصلاحيات', perm: () => can('users.manage') || can('audit.view') },
   { k: 'targets', label: 'المستهدفات والأوزان والعتبات', perm: () => can('settings.targets') },
+  { k: 'codes', label: 'ترميز البلاغات والملاحظات', perm: () => can('settings.targets') },
   { k: 'structure', label: 'القطاعات والمراكز والفرق', perm: () => can('settings.structure') },
   { k: 'policy', label: 'الخصوصية والاحتفاظ والجلسات', perm: () => can('settings.policy') },
   { k: 'integrations', label: 'التكاملات', perm: () => can('integrations.manage') },
@@ -21,7 +23,7 @@ export async function render(root, { params }) {
   const cur = tabs.find(t => t.k === params.tab) ? params.tab : tabs[0]?.k;
   root.innerHTML = `<div class="seg-tabs wide">${tabs.map(t => `<a href="#/admin?tab=${t.k}" class="${t.k === cur ? 'on' : ''}">${esc(t.label)}</a>`).join('')}</div><div id="tab"></div>`;
   const box = root.querySelector('#tab');
-  await ({ users, roles, targets, structure, policy, integrations, delegations, audit })[cur]?.(box);
+  await ({ users, roles, targets, codes: codesEditor, structure, policy, integrations, delegations, audit })[cur]?.(box);
 }
 
 function scopeFields(u = {}) {

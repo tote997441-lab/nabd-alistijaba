@@ -64,3 +64,21 @@ test('التوقع غير متاح عند نقص البيانات أو عدم ض
   assert.equal(forecastSector({ sectorId: 'NJ', incidentTimes: few, activeTeams: 3, settings: demo, now }).status, 'insufficient');
   assert.equal(forecastSector({ sectorId: 'NJ', incidentTimes: few, activeTeams: 3, settings: prod, now }).status, 'not_configured');
 });
+
+test('ملاحظة الرفع: تُحذف الأرقام الطويلة (عربية وإنجليزية) وتبقى الأرقام القصيرة', async () => {
+  const { sanitizeNote } = await import('../server/importer.js');
+  const a = sanitizeNote('اتصل على ٠٥٥١٢٣٤٥٦٧ ثم انتظار 20 دقيقة');
+  assert.ok(a.redacted && !a.text.includes('0551234567') && a.text.includes('20'));
+  assert.equal(sanitizeNote('هوية 1012345678').text.includes('1012345678'), false);
+  assert.equal(sanitizeNote('x'.repeat(400)).text.length, 300);
+});
+
+test('مستهدف ترميز البلاغ يسبق النوع والأولوية، ومستهدف القطاع يسبقه', async () => {
+  const { targetFor } = await import('../server/kpi.js');
+  const s = defaultSettings('demo');
+  const inc = { sectorId: 'NJ', type: 'cardiac', priority: 'P1', incidentCode: 'C01' };
+  assert.equal(targetFor(s, inc, 'response'), 14);
+  assert.equal(targetFor(s, { ...inc, incidentCode: 'ZZZ' }, 'response'), 15);
+  s.targets.bySector = { NJ: { P1: { response: 30 } } };
+  assert.equal(targetFor(s, inc, 'response'), 30);
+});

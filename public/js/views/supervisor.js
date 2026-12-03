@@ -3,6 +3,7 @@ import { api, qs, esc, num, pct, mins, trendBadge, fmtDT, ago, badge, modal, toa
 import { S, can, setTitle, filtersBar, bindFilters, filterQuery, sectorName, teamName, stageShort, reasonLabel } from '../app.js';
 import { noteStatusBadge } from './drill.js';
 import { settingsNotice } from './overview.js';
+import { recurringCard } from './insights.js';
 import { sectorTargetsCard } from './sectortargets.js';
 
 export async function render(root) {
@@ -46,7 +47,9 @@ export async function render(root) {
         <section class="card"><header class="card-h"><h3>طلبات الصيانة في القطاع</h3><a class="btn sm" href="#/maintenance">عرض</a></header>${reqStats(mnt.stats)}</section>
         <section class="card"><header class="card-h"><h3>طلبات التموين في القطاع</h3><a class="btn sm" href="#/supply">عرض</a></header>${reqStats(spl.stats)}</section>
       </div>
+      ${can('insights.view') ? '<div id="recur"></div>' : ''}
       ${can('settings.targets.sector') ? '<div id="secTargets"></div>' : ''}`;
+    if (can('insights.view')) recurringCard(root.querySelector('#recur'), { days: filterQuery().days, from: filterQuery().from, to: filterQuery().to });
     if (can('settings.targets.sector')) sectorTargetsCard(root.querySelector('#secTargets'), sid, { onChange: async () => { S.settings = await api('/api/settings'); } });
     root.querySelectorAll('[data-tnote]').forEach(b => b.onclick = () => modal(`ملاحظة خاصة — ${teamName(b.dataset.tnote)}`, `
       <label>النوع<select name="kind"><option value="guidance">توجيه</option><option value="commendation">إشادة</option><option value="concern">ملاحظة أداء</option></select></label>

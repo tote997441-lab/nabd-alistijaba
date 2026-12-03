@@ -9,7 +9,8 @@ export const TEMPLATE_COLUMNS = [
   { key: 'center_code', label: 'رمز المركز', required: true },
   { key: 'team_code', label: 'رمز الفرقة', required: true },
   { key: 'type', label: 'نوع البلاغ', required: true },
-  { key: 'priority', label: 'الأولوية P1/P2/P3', required: true },
+  { key: 'incident_code', label: 'ترميز البلاغ (من كتالوج الجهة)', required: false },
+  { key: 'priority', label: 'الأولوية P1/P2/P3 (تُستنتج من الترميز إن تُركت فارغة)', required: false },
   ...EVENTS.map((e, i) => ({ key: e.key, label: e.label, required: i <= 4, time: true })),
   { key: 'distance_km', label: 'المسافة (كم)', required: false, num: [0, 400] },
   { key: 'road_condition', label: 'ظروف الطريق normal/congested/unpaved/weather', required: false },
@@ -17,15 +18,28 @@ export const TEMPLATE_COLUMNS = [
   { key: 'team_readiness', label: 'جاهزية الفرقة at_center/returning', required: false },
   { key: 'lat', label: 'خط العرض', required: false, num: [-90, 90] },
   { key: 'lng', label: 'خط الطول', required: false, num: [-180, 180] },
+  { key: 'note_code', label: 'ترميز الملاحظة (أكثر من ترميز يُفصل بـ |)', required: false },
+  { key: 'notes', label: 'نص الملاحظة — بلا أي بيانات للمريض', required: false },
 ];
+const NOTE_MAX = 300;
+// إزالة أي أرقام طويلة من نص الملاحظة (جوال، هوية، أرقام ملفات) قبل الحفظ
+export function sanitizeNote(text) {
+  let t = String(text || '').replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x0660)).replace(/[\u06F0-\u06F9]/g, d => String(d.charCodeAt(0) - 0x06F0));
+  let redacted = false;
+  t = t.replace(/(?:\+?\d[\d\s-]{5,}\d)/g, m => { if (m.replace(/\D/g, '').length >= 7) { redacted = true; return '[رقم محذوف]'; } return m; });
+  t = t.replace(/\s+/g, ' ').trim();
+  const truncated = t.length > NOTE_MAX; if (truncated) t = t.slice(0, NOTE_MAX);
+  return { text: t, redacted, truncated };
+}
 // ممنوع رفع أي معرّفات شخصية للمرضى
 const FORBIDDEN = /name|national|id_number|phone|mobile|diagnos|اسم|هوية|جوال|هاتف|تشخيص/i;
+const FORBIDDEN_TEXT = /اسم المريض|اسمه|اسمها|هويته|هويتها|رقم الهوية|جواله|جوالها|تشخيص/;
 
 export function templateCsv() {
   const head = TEMPLATE_COLUMNS.map(c => c.key).join(',');
-  const ex = ['EXT-0001', 'NJ', 'NJ-C1', 'NJ-C1-T1', 'medical', 'P2', '2026-11-30 14:02:10', '2026-11-30 14:03:40', '2026-11-30 14:04:20',
+  const ex = ['EXT-0001', 'NJ', 'NJ-C1', 'NJ-C1-T1', 'medical', 'M02', 'P2', '2026-11-30 14:02:10', '2026-11-30 14:03:40', '2026-11-30 14:04:20',
     '2026-11-30 14:05:55', '2026-11-30 14:17:30', '2026-11-30 14:33:00', '2026-11-30 14:48:10', '2026-11-30 15:01:00', '2026-11-30 15:14:00',
-    '9.5', 'normal', '4', 'at_center', '17.5012', '44.1403'].join(',');
+    '9.5', 'normal', '4', 'at_center', '17.5012', '44.1403', 'N06|N02', 'العنوان غير واضح وتم التواصل مع المبلّغ لتحديده'].join(',');
   return '﻿' + head + '\n' + ex + '\n';
 }
 
@@ -73,6 +87,8 @@ export function validateRows(rawRows, ctx) {
   if (missingCols.length || issues.length) return { rows: [], issues, summary: { total: rawRows.length - 1, valid: 0, errors: issues.length, warnings: 0, duplicates: 0 } };
 
   const types = new Set(settings.incidentTypes.map(t => t.key));
+  const codes = new Map((settings.incidentCodes || []).filter(c => c.active !== false).map(c => [c.code.toUpperCase(), c]));
+  const noteCodes = new Map((settings.noteCodes || []).filter(c => c.active !== false).map(c => [c.code.toUpperCase(), c]));
   const seen = new Set();
   const rows = [];
   let duplicates = 0;
@@ -96,7 +112,29 @@ export function validateRows(rawRows, ctx) {
     if (o.team_code && (!team || (center && team.centerId !== center.id))) err('team_code', 'رمز فرقة غير معروف أو لا يتبع المركز');
     if (sector && !inScope({ sectorId: sector.id, centerId: center?.id, teamId: team?.id })) err('sector_code', 'السجل خارج نطاق صلاحيتك');
     if (o.type && !types.has(o.type)) err('type', 'نوع بلاغ غير معروف');
-    if (o.priority && !['P1', 'P2', 'P3'].includes(o.priority)) err('priority', 'أولوية غير صالحة');
+    let code = null;
+    if (o.incident_code) {
+      code = codes.get(o.incident_code.toUpperCase()) || null;
+      if (!code) warn('incident_code', codes.size ? 'ترميز غير موجود في كتالوج الجهة — يُحفظ ويُطبق مستهدف الأولوية' : 'لم يُدخل كتالوج الترميز بعد — يُحفظ الترميز ويُطبق مستهدف الأولوية');
+    }
+    if (!o.priority && code) o.priority = code.priority;
+    if (!o.priority) err('priority', 'الأولوية مطلوبة (أو ترميز معروف تُستنتج منه)');
+    else if (!['P1', 'P2', 'P3'].includes(o.priority)) err('priority', 'أولوية غير صالحة');
+    else if (code && code.priority !== o.priority) warn('priority', `الأولوية تختلف عن أولوية الترميز ${code.code} (${code.priority})`);
+    const noteCodeList = [];
+    for (const raw of (o.note_code || '').split(/[|،]/).map(x => x.trim()).filter(Boolean)) {
+      const nc = noteCodes.get(raw.toUpperCase());
+      if (nc) { if (!noteCodeList.includes(nc.code)) noteCodeList.push(nc.code); }
+      else warn('note_code', `ترميز ملاحظة غير معروف (${raw}) — سيُهمل`);
+    }
+    let note = null;
+    if (o.notes) {
+      if (FORBIDDEN_TEXT.test(o.notes)) warn('notes', 'تأكد أن الملاحظة لا تحتوي اسم المريض أو هويته أو تشخيصه');
+      note = sanitizeNote(o.notes);
+      if (note.redacted) warn('notes', 'حُذفت أرقام طويلة من الملاحظة (قد تكون جوالًا أو هوية)');
+      if (note.truncated) warn('notes', `اختُصرت الملاحظة إلى ${NOTE_MAX} حرف`);
+      o.notes = note.text; // المعاينة تعرض النص بعد الحذف
+    }
     const times = {};
     for (const e of EVENTS) {
       if (!o[e.key]) { times[e.key] = null; continue; }
@@ -135,6 +173,8 @@ export function validateRows(rawRows, ctx) {
         hospitalWaitMin: o.hospital_wait_min ? Number(o.hospital_wait_min) : null,
         teamReadiness: ['at_center', 'returning'].includes(o.team_readiness) ? o.team_readiness : null,
         location: o.lat && o.lng ? { lat: Number(o.lat), lng: Number(o.lng) } : null,
+        incidentCode: o.incident_code ? (code ? code.code : o.incident_code.toUpperCase().slice(0, 20)) : null,
+        noteCodes: noteCodeList, noteText: note?.text || null,
       } : null,
       preview: o,
     });

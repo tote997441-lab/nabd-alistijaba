@@ -9,6 +9,7 @@ import { overview, competition, sectorDetail, centerDetail, teamDetail, correcti
 import { forecastSector, LEVEL_LABELS, levelRank, ForecastProvider, slimForecast } from './forecast.js';
 import { parseFile, validateRows, templateCsv, TEMPLATE_COLUMNS } from './importer.js';
 import { STAGE_KEYS } from './settings.js';
+import { recurringProblems } from './insights.js';
 
 export class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 const bad = msg => new HttpError(400, msg);
@@ -83,6 +84,46 @@ r('GET', '/api/settings', ({ user }) => {
 
 // ================= المؤشرات =================
 r('GET', '/api/dashboard/overview', ({ user, query }) => { need(user, 'dashboard.public'); return overview(query, user); });
+// تحليل المشاكل المتكررة — للمشرفين والتحكم العملياتي والمدراء فقط
+r('GET', '/api/insights/recurring', ({ user, query }) => {
+  need(user, 'insights.view');
+  if (ROLES[user.role]?.scope === 'sector' && query.sectorId && query.sectorId !== user.sectorId) throw new ForbiddenError('خارج نطاق قطاعك');
+  return recurringProblems(query, user);
+});
+// كتالوج ترميز البلاغات والملاحظات
+r('GET', '/api/settings/codes', ({ user }) => {
+  if (!['insights.view', 'settings.targets', 'data.import'].some(p => P(user, p))) throw new ForbiddenError();
+  const s = store.settings;
+  return { incidentCodes: s.incidentCodes || [], noteCodes: s.noteCodes || [], insights: s.insights, meta: s.codesMeta, canEdit: P(user, 'settings.targets'),
+    stages: STAGES.map(x => ({ key: x.key, label: x.label })), types: s.incidentTypes, delayReasons: s.delayReasons, demo: config.isDemo };
+});
+r('PUT', '/api/settings/codes', ({ user, body, ip }) => {
+  need(user, 'settings.targets');
+  const reason = str(body.reason, 300); if (!reason) throw bad('سبب التعديل مطلوب (يُحفظ في سجل التدقيق)');
+  const s = store.settings, seen = new Set();
+  const codeRe = /^[A-Za-z0-9._-]{1,20}$/;
+  const incidentCodes = (Array.isArray(body.incidentCodes) ? body.incidentCodes : s.incidentCodes || []).slice(0, 2000).map(c => {
+    const code = String(c.code || '').trim().toUpperCase(); if (!codeRe.test(code)) throw bad(`ترميز غير صالح: ${c.code}`);
+    if (seen.has('I' + code)) throw bad(`ترميز مكرر: ${code}`); seen.add('I' + code);
+    if (!['P1', 'P2', 'P3'].includes(c.priority)) throw bad(`أولوية غير صالحة للترميز ${code}`);
+    const targets = {};
+    for (const k of STAGE_KEYS) { const v = num(c.targets?.[k], { min: 0.5, max: 600 }); if (v != null) targets[k] = v; }
+    return { code, label: str(c.label, 120) || code, type: s.incidentTypes.some(t => t.key === c.type) ? c.type : null, priority: c.priority, targets, active: c.active !== false };
+  });
+  const noteCodes = (Array.isArray(body.noteCodes) ? body.noteCodes : s.noteCodes || []).slice(0, 500).map(c => {
+    const code = String(c.code || '').trim().toUpperCase(); if (!codeRe.test(code)) throw bad(`ترميز ملاحظة غير صالح: ${c.code}`);
+    if (seen.has('N' + code)) throw bad(`ترميز ملاحظة مكرر: ${code}`); seen.add('N' + code);
+    return { code, label: str(c.label, 120) || code, stage: STAGE_KEYS.includes(c.stage) ? c.stage : null, owner: str(c.owner, 120) || null,
+      reason: s.delayReasons.some(r => r.key === c.reason) ? c.reason : 'other', active: c.active !== false };
+  });
+  const before = { incidentCodes: s.incidentCodes?.length || 0, noteCodes: s.noteCodes?.length || 0 };
+  s.incidentCodes = incidentCodes; s.noteCodes = noteCodes; // مصفوفات جديدة: يُعاد بناء فهرس الترميز تلقائيًا
+  if (body.repeatThreshold != null) { const t = num(body.repeatThreshold, { min: 2, max: 100 }); if (t == null) throw bad('حد التكرار بين 2 و100'); s.insights = { ...(s.insights || {}), repeatThreshold: t }; }
+  s.codesMeta = { by: user.id, byRole: user.role, at: nowIso(), reason };
+  store.audit(user, 'settings.codes.update', 'codes', { before, after: { incidentCodes: incidentCodes.length, noteCodes: noteCodes.length }, reason }, ip);
+  store.save();
+  return { ok: true, incidentCodes: incidentCodes.length, noteCodes: noteCodes.length };
+});
 r('GET', '/api/dashboard/competition', ({ user, query }) => { need(user, 'dashboard.public'); return competition(query, user); });
 
 r('GET', '/api/sectors/:id', ({ user, params, query }) => {
@@ -663,7 +704,10 @@ r('POST', '/api/import/:id/approve', ({ user, params, ip }) => {
     const status = t.available_at ? 'closed' : t.left_scene_at ? 'transporting' : t.on_scene_at ? 'on_scene' : t.departed_at ? 'en_route' : 'new';
     store.data.incidents.push({ id: store.nextId('INC'), ref: rec.ref, demo: config.isDemo, source: 'import', batchId: b.id, sectorId: rec.sectorId, centerId: rec.centerId, teamId: rec.teamId,
       type: rec.type, priority: rec.priority, status, times: t, distanceKm: rec.distanceKm, road: rec.road, hospitalWaitMin: rec.hospitalWaitMin, teamReadiness: rec.teamReadiness,
-      transported: !!t.at_hospital_at, hospitalName: null, location: rec.location, patientRef: 'PR-' + crypto.randomBytes(3).toString('hex').toUpperCase(), delayReasons: [] });
+      transported: !!t.at_hospital_at, hospitalName: null, location: rec.location, patientRef: 'PR-' + crypto.randomBytes(3).toString('hex').toUpperCase(),
+      incidentCode: rec.incidentCode || null, noteCodes: rec.noteCodes || [], noteText: rec.noteText || null,
+      // ترميز الملاحظة يُترجم إلى سبب تأخير في مرحلته ليظهر في تحليل أسباب التأخير
+      delayReasons: (rec.noteCodes || []).map(c => noteCodeMap().get(c)).filter(Boolean).map(nc => ({ stage: nc.stage || 'response', reason: nc.reason || 'other', code: nc.code })) });
     added++;
   }
   b.status = 'approved'; b.approvedAt = nowIso(); b.approvedBy = user.id; b.addedCount = added; b.rows = [];
@@ -671,6 +715,7 @@ r('POST', '/api/import/:id/approve', ({ user, params, ip }) => {
   store.audit(user, 'import.approve', b.id, { added }, ip);
   return { ok: true, added };
 });
+function noteCodeMap() { return new Map((store.settings.noteCodes || []).map(c => [c.code, c])); }
 r('POST', '/api/import/:id/reject', ({ user, params, ip }) => {
   need(user, 'data.import');
   const b = store.data.importBatches.find(x => x.id === params.id); if (!b) throw notFound();

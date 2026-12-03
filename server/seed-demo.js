@@ -288,7 +288,10 @@ function poisson(l) { let L = Math.exp(-l), k = 0, p = 1; do { k++; p *= R(); } 
 
 function makeIncident(seq, s, center, team, recv, now, hospitals, settings, t0) {
   const type = pick(['medical', 'trauma', 'rta', 'cardiac', 'transfer'], [45, 15, 18, 14, 8]);
-  const priority = type === 'transfer' ? 'P3' : type === 'cardiac' ? pick(['P1', 'P2'], [70, 30]) : pick(['P1', 'P2', 'P3'], [22, 48, 30]);
+  // ترميز توضيحي من كتالوج العرض حسب النوع، والأولوية تتبع الترميز
+  const codeList = (settings.incidentCodes || []).filter(c => c.type === type);
+  const codeObj = codeList.length ? pick(codeList, codeList.map(c => c.priority === 'P1' ? 1 : c.priority === 'P2' ? 1.6 : 1.4)) : null;
+  const priority = codeObj ? codeObj.priority : type === 'transfer' ? 'P3' : pick(['P1', 'P2', 'P3'], [22, 48, 30]);
   const pf = priority === 'P1' ? 0.8 : priority === 'P2' ? 1 : 1.3;
   const road = pick(['normal', 'congested', 'unpaved', 'weather'], s.id === 'NJ' ? [62, 28, 6, 4] : [62, 8, 24, 6]);
   const distanceKm = +Math.max(0.8, logn(s.distMed, 0.6)).toFixed(1);
@@ -335,6 +338,7 @@ function makeIncident(seq, s, center, team, recv, now, hospitals, settings, t0) 
     hospitalName: transported ? hospital.name : null,
     location: { lat: +(center.location.lat + (R() - 0.5) * s.spread * Math.min(1.6, distanceKm / s.distMed)).toFixed(5), lng: +(center.location.lng + (R() - 0.5) * s.spread * Math.min(1.6, distanceKm / s.distMed)).toFixed(5) },
     patientRef: 'PR-' + Math.floor(R() * 0xffffff).toString(16).padStart(6, '0').toUpperCase(),
+    incidentCode: codeObj ? codeObj.code : null, noteCodes: [], noteText: null,
     delayReasons: [],
   };
   // أسباب تأخير مسجلة عند تجاوز المستهدف (ليست لكل التجاوزات — لمحاكاة الواقع)
@@ -349,7 +353,36 @@ function makeIncident(seq, s, center, team, recv, now, hospitals, settings, t0) 
     else if (st.key === 'departure') reason = pick(['vehicle_fault', 'other'], [40, 60]);
     inc.delayReasons.push({ stage: st.key, reason });
   }
+  addDemoNotes(inc, s, center, team, settings, hr);
   return inc;
+}
+
+// ملاحظات مرمّزة توضيحية: تُشتق من أسباب التأخير مع «مشاكل متكررة» مقصودة في مراكز وفرق محددة
+const REASON_TO_NOTE = { distance: 'N01', traffic: 'N02', hospital_wait: 'N03', vehicle_fault: 'N04', comms: 'N05', address: 'N06', weather: 'N07' };
+const NOTE_TEXTS = {
+  N01: ['البلاغ في أطراف القطاع بعيد عن المركز', 'الموقع خارج نطاق التغطية المعتادة للمركز'],
+  N02: ['ازدحام شديد عند الإشارة الرئيسية وقت الذروة', 'ازدحام عند الدوار الرئيسي وقت خروج المدارس'],
+  N03: ['انتظار سرير في الطوارئ أكثر من 20 دقيقة', 'تأخر استلام الحالة من طاقم الطوارئ في المستشفى'],
+  N04: ['تأخر تشغيل المركبة بسبب البطارية', 'عطل في المكيف والمركبة تحتاج صيانة', 'الإطار الأمامي يحتاج تغيير'],
+  N05: ['انقطاع اللاسلكي في المنطقة الجبلية', 'جهاز التابلت لا يستقبل البلاغ إلا بعد إعادة التشغيل'],
+  N06: ['البلاغ بدون رقم منزل والموقع غير دقيق', 'العنوان غير واضح وتم التواصل مع المبلّغ لتحديده', 'الموقع المرسل بعيد عن مكان الحالة الفعلي'],
+  N07: ['طريق ترابي غير ممهد بعد المزرعة', 'أمطار وسيول على الطريق'],
+  N08: ['تأخر استلام البلاغ لعدم وجود الطاقم بجانب المركبة'],
+  N09: ['نقص أسطوانة الأكسجين في المركبة', 'نفاد أقنعة التنفس للأطفال'],
+};
+function addDemoNotes(inc, s, center, team, settings, hr) {
+  const codes = new Set();
+  for (const d of inc.delayReasons) { const c = REASON_TO_NOTE[d.reason]; if (c) { codes.add(c); d.code = c; } }
+  // مشاكل متكررة مقصودة لعرض التحليل (توضيحية)
+  if (center.id === 'NJ-C3' && R() < 0.05) codes.add('N04');
+  if (team.id === 'SH-C2-T3' && R() < 0.08) codes.add('N05');
+  if (center.id === 'YD-C2' && R() < 0.06) codes.add('N06');
+  if (s.id === 'NJ' && hr >= 19 && hr <= 23 && inc.transported && R() < 0.07) codes.add('N03');
+  if (team.id === 'HB-C1-T2' && R() < 0.05) codes.add('N09');
+  if (inc.delayReasons.some(d => d.stage === 'ack') && R() < 0.3) codes.add('N08');
+  if (!codes.size) return;
+  inc.noteCodes = [...codes];
+  if (R() < 0.55) { const c = inc.noteCodes[0], arr = NOTE_TEXTS[c]; inc.noteText = arr[Math.floor(R() * arr.length)]; }
 }
 
 function statusFromTimes(t) {

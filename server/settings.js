@@ -26,6 +26,34 @@ export const DELAY_REASONS = [
   { key: 'other', label: 'سبب آخر' },
 ];
 
+// ترميز البلاغات: كل ترميز مرتبط بأولوية ومستهدف زمني (الاستجابة غالبًا). القائمة الفعلية تُدخلها الجهة.
+// القيم أدناه توضيحية لوضع العرض فقط وليست ترميزًا أو مستهدفات معتمدة لأي جهة.
+function demoIncidentCodes() {
+  const C = (code, label, type, priority, response) => ({ code, label, type, priority, targets: { response }, active: true });
+  return [
+    C('C01', 'توقف قلب / تنفس', 'cardiac', 'P1', 14), C('C02', 'ألم صدر', 'cardiac', 'P1', 16), C('C03', 'ضيق تنفس شديد', 'cardiac', 'P2', 25),
+    C('M01', 'فقدان وعي', 'medical', 'P1', 16), C('M02', 'اضطراب سكر', 'medical', 'P2', 24), C('M03', 'حالة مرضية عامة', 'medical', 'P3', 40),
+    C('T01', 'سقوط من ارتفاع', 'trauma', 'P1', 18), C('T02', 'إصابة طفيفة', 'trauma', 'P3', 40),
+    C('R01', 'حادث مروري مع محتجزين', 'rta', 'P1', 18), C('R02', 'حادث مروري بسيط', 'rta', 'P2', 25),
+    C('X01', 'نقل مجدول بين منشآت', 'transfer', 'P3', 60),
+  ];
+}
+// ترميز ملاحظات البلاغ: كل ترميز يصف مشكلة، ومرحلة تأثيرها، والجهة المقترحة لمعالجتها. القائمة الفعلية تُدخلها الجهة.
+function demoNoteCodes() {
+  const N = (code, label, stage, owner, reason) => ({ code, label, stage, owner, reason, active: true });
+  return [
+    N('N01', 'بعد المسافة عن المركز', 'travel', 'مدير القطاع — توزيع المراكز والتغطية', 'distance'),
+    N('N02', 'ازدحام مروري', 'travel', 'التحكم العملياتي — مسارات بديلة', 'traffic'),
+    N('N03', 'انتظار استلام في المستشفى', 'handover', 'مدير القطاعات — التنسيق مع المستشفى', 'hospital_wait'),
+    N('N04', 'عطل مركبة', 'departure', 'الصيانة — المركبات', 'vehicle_fault'),
+    N('N05', 'ضعف اتصال / أجهزة', 'ack', 'تقنية المعلومات والاتصالات', 'comms'),
+    N('N06', 'صعوبة تحديد العنوان', 'travel', 'التحكم العملياتي — جمع بيانات الموقع', 'address'),
+    N('N07', 'طريق غير ممهد / ظروف جوية', 'travel', 'مدير القطاع', 'weather'),
+    N('N08', 'تأخر استلام الفرقة للبلاغ', 'ack', 'مشرف القطاع', 'other'),
+    N('N09', 'نقص مستلزمات طبية', 'scene', 'التموين الطبي', 'other'),
+  ];
+}
+
 function emptyTargets() {
   const t = {};
   for (const p of PRIORITIES) { t[p.key] = {}; for (const s of STAGE_KEYS) t[p.key][s] = null; }
@@ -56,6 +84,11 @@ export function defaultSettings(mode) {
       bySectorMeta: {},
       allowSectorOverrides: true,
     },
+    incidentCodes: demo ? demoIncidentCodes() : [],
+    noteCodes: demo ? demoNoteCodes() : [],
+    codesMeta: null,
+    // تحليل المشاكل المتكررة: عدد التكرار الذي يجعل المشكلة «متكررة» لفرقة أو مركز (قابل للتعديل)
+    insights: { repeatThreshold: 3 },
     trend: { stableMarginPct: 3, stableMarginPoints: 2, referencePeriod: 'previous' },
     // أوزان المؤشر المركب: الالتزام بالمستهدف + p90 + المتوسط (لا يُحسب من المتوسط وحده)
     compositeWeights: demo ? { compliance: 0.6, p90: 0.25, mean: 0.15 } : { compliance: null, p90: null, mean: null },

@@ -2,6 +2,7 @@
 import { api, qs, esc, num, pct, mins, trendBadge, fmtDT, fmtT, ago, badge, modal, toast, emptyState, options, fmtD } from '../ui.js';
 import { S, setTitle, filtersBar, bindFilters, filterQuery, sectorName, stageShort } from '../app.js';
 import { settingsNotice } from './overview.js';
+import { recurringCard } from './insights.js';
 
 export async function render(root) {
   setTitle('شاشة مدير القطاعات');
@@ -10,7 +11,7 @@ export async function render(root) {
     const [ov, fc, map, fups, alerts] = await Promise.all([api('/api/dashboard/overview' + qs(q)), api('/api/forecast'), api('/api/map/data'), api('/api/followups'), api('/api/alerts')]);
     const stage = ov.filters.stage;
     const escalated = alerts.items.filter(a => a.status === 'escalated');
-    root.innerHTML = `${filtersBar({ team: false })}${settingsNotice(ov.settingsStatus)}
+    root.innerHTML = `${filtersBar({ team: false })}${settingsNotice(ov.settingsStatus)}<div id="recur"></div>
       <section class="card"><header class="card-h"><h3>مقارنة القطاعات — ${esc(stageShort(stage))}</h3><small>الفترة ${fmtD(ov.period.from)}–${fmtD(ov.period.to)} مقابل ${fmtD(ov.period.refFrom)}–${fmtD(ov.period.refTo)}</small></header>
         <div class="tbl-wrap"><table class="tbl"><thead><tr><th>القطاع</th><th>البلاغات (عبء)</th><th>الحالي: الالتزام</th><th>المرجعي</th><th>الاتجاه</th><th>المتوسط</th><th>المرجعي</th><th>الاتجاه</th><th>المركب</th><th>التجاوزات</th></tr></thead><tbody>
         ${ov.sectors.map(s => { const st = s.stats[stage], t = s.trends[stage]; return `<tr><td><a href="#/sector/${s.id}">${esc(s.name)}</a></td><td>${num(s.volume)} <small class="muted">(${num(s.refVolume)})</small> ${trendBadge(s.volumeTrend, { compact: true })}</td>
@@ -41,6 +42,7 @@ export async function render(root) {
     root.querySelector('#adminNote').onclick = () => modal('ملاحظة إدارية', `<label>القطاع<select name="sectorId">${options(S.structure.sectors, '', { empty: 'عامة' })}</select></label><label>النص<textarea name="text" rows="3" required></textarea></label>`,
       { onSubmit: async v => { await api('/api/ops-notes', { method: 'POST', body: { ...v, kind: 'administrative' } }); toast('تم الحفظ'); } });
     bindFilters(root, draw);
+    recurringCard(root.querySelector('#recur'), filterQuery());
   };
   await draw();
 }

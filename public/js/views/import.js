@@ -4,7 +4,7 @@ import { S, setTitle, sectorName } from '../app.js';
 
 export async function render(root) {
   setTitle('رفع البيانات وتحديث المؤشرات');
-  const cols = await api('/api/import/columns');
+  const [cols, codes] = await Promise.all([api('/api/import/columns'), api('/api/settings/codes').catch(() => null)]);
   const draw = async (preview) => {
     const batches = await api('/api/import/batches');
     root.innerHTML = `
@@ -15,10 +15,13 @@ export async function render(root) {
             <label>مصدر الملف<input name="source" placeholder="مثال: تصدير معتمد من نظام التحكم — أسبوع 48" required></label>
             <button class="btn primary">تحقق ومعاينة</button>
           </form>
-          <p class="muted small">يُرفض أي عمود يحتوي اسم المريض أو هويته أو رقم تواصله أو تشخيصه. ${S.me.role === 'sector_supervisor' ? `تُقبل سجلات قطاع ${esc(sectorName(S.me.sectorId))} فقط.` : ''} لا يُستخدم كشط البيانات أو أي ربط غير مصرح به.</p>
+          <p class="muted small">يُرفض أي عمود يحتوي اسم المريض أو هويته أو رقم تواصله أو تشخيصه. ${S.me.role === 'sector_supervisor' ? `تُقبل سجلات قطاع ${esc(sectorName(S.me.sectorId))} فقط.` : ''} عمود <code dir="ltr">notes</code> يجب ألا يحتوي أي بيانات للمريض، وتُحذف منه الأرقام الطويلة تلقائيًا. لا يُستخدم كشط البيانات أو أي ربط غير مصرح به.</p>
         </section>
         <section class="card"><header class="card-h"><h3>أعمدة القالب</h3></header><ul class="cols">${cols.map(c => `<li><code dir="ltr">${esc(c.key)}</code> ${esc(c.label)} ${c.required ? badge('إلزامي', 'warn') : ''}</li>`).join('')}</ul>
-          <p class="muted small">صيغة التوقيت: <code dir="ltr">YYYY-MM-DD HH:mm:ss</code> بالتوقيت المحلي أو ISO 8601.</p></section>
+          <p class="muted small">صيغة التوقيت: <code dir="ltr">YYYY-MM-DD HH:mm:ss</code> بالتوقيت المحلي أو ISO 8601.</p>
+          ${codes ? `<details class="sub"><summary>كتالوج الترميز المعتمد (${num(codes.incidentCodes.length)} ترميز بلاغ · ${num(codes.noteCodes.length)} ترميز ملاحظة)</summary>
+            <ul class="cols">${codes.incidentCodes.map(c => `<li><code dir="ltr">${esc(c.code)}</code> ${esc(c.label)} · ${esc(c.priority)}${c.targets?.response ? ` · ${num(c.targets.response)} د` : ''}</li>`).join('')}</ul>
+            <ul class="cols">${codes.noteCodes.map(c => `<li><code dir="ltr">${esc(c.code)}</code> ${esc(c.label)}</li>`).join('')}</ul></details>` : ''}</section>
       </div>
       <div id="preview">${preview ? previewHtml(preview) : ''}</div>
       <section class="card"><header class="card-h"><h3>سجل الدفعات</h3></header>

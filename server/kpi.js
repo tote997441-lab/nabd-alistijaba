@@ -45,10 +45,19 @@ export function stageDuration(times, stage) {
   return Number.isFinite(d) && d >= 0 ? d : null;
 }
 
+const CODE_IDX = new WeakMap();
+export function codeIndex(settings) {
+  const arr = settings.incidentCodes || [];
+  let m = CODE_IDX.get(arr);
+  if (!m) { m = new Map(arr.filter(c => c.active !== false).map(c => [c.code, c])); CODE_IDX.set(arr, m); }
+  return m;
+}
+
 export function targetFor(settings, inc, stageKey) {
-  // الأولوية: مستهدف القطاع (إن ضبطه المشرف) ← استثناء نوع البلاغ ← المستهدف العام حسب الأولوية
+  // الأولوية: مستهدف القطاع (إن ضبطه المشرف) ← مستهدف ترميز البلاغ ← استثناء نوع البلاغ ← المستهدف العام حسب الأولوية
   const sec = settings.targets.bySector?.[inc.sectorId]?.[inc.priority]?.[stageKey];
   if (sec != null) return sec;
+  if (inc.incidentCode) { const c = codeIndex(settings).get(inc.incidentCode)?.targets?.[stageKey]; if (c != null && c !== '') return Number(c); }
   const bt = settings.targets.byType?.[inc.type]?.[inc.priority]?.[stageKey];
   if (bt != null) return bt;
   const v = settings.targets.byPriority?.[inc.priority]?.[stageKey];
