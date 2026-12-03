@@ -82,7 +82,6 @@ function formatHtml(p) {
   return `<div class="alert info">تعرّف التطبيق على <b>${esc(f.formatLabel)}</b> وحوّله إلى أعمدة القالب تلقائيًا.
       ${f.dropped.length ? `لم تُنقل الأعمدة: ${f.dropped.map(d => `«${esc(d)}»`).join('، ')} — أسماء الموظفين ليست ضمن المؤشر.` : ''}
       ${f.ignored.length ? ` أعمدة غير معروفة أُهملت: ${f.ignored.map(esc).join('، ')}.` : ''}
-      ${f.hasLocation ? ` مواقع البلاغات: ${num(f.located)} من ${num(p.summary.total)} صفًا فيها إحداثيات صالحة وستظهر على «خريطة البلاغات» (آخر ملف معتمد).` : ' الملف بلا عمود موقع، فلن تظهر بلاغاته على الخريطة. لإظهارها أضف عمود «الإحداثيات» (مثل 17.49, 44.13 أو رابط خرائط Google).'}
       ${s0(p) ? ` ${num(p.summary.noPriority)} صفًا بلا أولوية — يُطبق عليها «المستهدف العام» لكل مرحلة من إعدادات المستهدفات.` : ''}</div>
     ${f.unknownTeams.length ? `<section class="sub-card"><h4>فرق غير مسجلة في الهيكل (${num(f.unknownTeams.length)})</h4>
       <p class="muted small">صفوف هذه الفرق مرفوضة حتى تُسجَّل الفرقة ويُحدد مركزها وقطاعها. ${can('settings.structure') ? 'سجّلها هنا ثم أعد التحقق بالملف نفسه.' : 'يسجّلها مسؤول الهيكل من «الإدارة ← الهيكل».'}</p>
