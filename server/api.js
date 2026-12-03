@@ -974,8 +974,15 @@ export function runRetention() {
 }
 
 // الهيكل: القطاعات (تعديل الاسم)، المراكز، الفرق
+// مدير النظام على كل القطاعات؛ مشرف القطاع يضيف ويعدّل مراكز وفرق قطاعه فقط.
+// نقل الفرق بين القطاعات وإيقافها وإعادة تسمية القطاع لمدير النظام وحده.
+function needStructure(user, sectorId) {
+  if (P(user, 'settings.structure')) return;
+  if (P(user, 'structure.sector') && sectorId && user.sectorId === sectorId) return;
+  throw new ForbiddenError();
+}
 r('POST', '/api/admin/centers', ({ user, body, ip }) => {
-  need(user, 'settings.structure');
+  needStructure(user, body.sectorId);
   if (!store.data.sectors.some(s => s.id === body.sectorId)) throw bad('قطاع غير صالح');
   const name = str(body.name, 120), code = str(body.code, 30).toUpperCase(); if (!name || !/^[A-Z0-9-]{2,30}$/.test(code)) throw bad('الاسم والرمز مطلوبان');
   if (store.data.centers.some(c => c.code === code)) throw bad('الرمز مستخدم');
@@ -986,8 +993,8 @@ r('POST', '/api/admin/centers', ({ user, body, ip }) => {
   return c;
 });
 r('PATCH', '/api/admin/centers/:id', ({ user, params, body, ip }) => {
-  need(user, 'settings.structure');
   const c = store.data.centers.find(x => x.id === params.id); if (!c) throw notFound();
+  needStructure(user, c.sectorId);
   const before = { name: c.name, location: c.location };
   if (body.name) c.name = str(body.name, 120);
   if (body.lat !== undefined && body.lng !== undefined) c.location = { lat: num(body.lat, { min: -90, max: 90, allowNull: false }), lng: num(body.lng, { min: -180, max: 180, allowNull: false }) };
@@ -995,8 +1002,8 @@ r('PATCH', '/api/admin/centers/:id', ({ user, params, body, ip }) => {
   return c;
 });
 r('POST', '/api/admin/teams', ({ user, body, ip }) => {
-  need(user, 'settings.structure');
   const c = store.data.centers.find(x => x.id === body.centerId); if (!c) throw bad('مركز غير صالح');
+  needStructure(user, c.sectorId);
   const name = str(body.name, 120), code = str(body.code, 30).toUpperCase(); if (!name || !/^[A-Z0-9-]{2,30}$/.test(code)) throw bad('الاسم والرمز مطلوبان');
   if (store.data.teams.some(t => t.code === code)) throw bad('الرمز مستخدم');
   const t = { id: code, code, name, sectorId: c.sectorId, centerId: c.id, unit: str(body.unit, 60), status: 'available', demo: config.isDemo };
@@ -1005,8 +1012,8 @@ r('POST', '/api/admin/teams', ({ user, body, ip }) => {
   return t;
 });
 r('PATCH', '/api/admin/teams/:id', ({ user, params, body, ip }) => {
-  need(user, 'settings.structure');
   const t = store.data.teams.find(x => x.id === params.id); if (!t) throw notFound();
+  needStructure(user, t.sectorId);
   const before = { name: t.name, unit: t.unit, status: t.status };
   if (body.name) t.name = str(body.name, 120);
   if (body.unit !== undefined) t.unit = str(body.unit, 60);

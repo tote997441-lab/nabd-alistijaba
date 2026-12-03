@@ -47,7 +47,7 @@ function navItems() {
     { href: '#/maintenance', label: 'طلبات الصيانة', icon: '⚙', show: can('maintenance.view') || can('maintenance.manage') || can('maintenance.create') },
     { href: '#/supply', label: 'التموين الطبي', icon: '✚', show: can('supply.view') || can('supply.manage') || can('supply.create') },
     { href: '#/import', label: 'رفع البيانات', icon: '⇪', show: can('data.import') },
-    { href: '#/admin', label: 'الإدارة والصلاحيات', icon: '⚑', show: can('users.manage') || can('settings.targets') || can('settings.policy') || can('audit.view') },
+    { href: '#/admin', label: 'الإدارة والصلاحيات', icon: '⚑', show: can('users.manage') || can('settings.targets') || can('settings.policy') || can('audit.view') || can('structure.sector') },
   ].filter(x => x.show);
 }
 

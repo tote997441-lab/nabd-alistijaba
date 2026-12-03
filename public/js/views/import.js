@@ -78,15 +78,17 @@ function previewHtml(p) {
 // معلومات ملف التصدير من نظام الترحيل: الأعمدة غير المنقولة، الفرق غير المسجلة، الترميزات المكتشفة
 function formatHtml(p) {
   const f = p.format, newCodes = f.codes.filter(c => !c.inCatalog);
-  const centers = S.structure.centers;
+  // من يسجّل الفرق المجهولة: مدير النظام (كل المراكز) أو مشرف القطاع (مراكز قطاعه فقط)
+  const canReg = can('settings.structure') || can('structure.sector');
+  const centers = can('settings.structure') ? S.structure.centers : S.structure.centers.filter(c => c.sectorId === S.me.sectorId);
   return `<div class="alert info">تعرّف التطبيق على <b>${esc(f.formatLabel)}</b> وحوّله إلى أعمدة القالب تلقائيًا.
       ${f.dropped.length ? `لم تُنقل الأعمدة: ${f.dropped.map(d => `«${esc(d)}»`).join('، ')} — أسماء الموظفين ليست ضمن المؤشر.` : ''}
       ${f.ignored.length ? ` أعمدة غير معروفة أُهملت: ${f.ignored.map(esc).join('، ')}.` : ''}
       ${s0(p) ? ` ${num(p.summary.noPriority)} صفًا بلا أولوية — يُطبق عليها «المستهدف العام» لكل مرحلة من إعدادات المستهدفات.` : ''}</div>
     ${f.unknownTeams.length ? `<section class="sub-card"><h4>فرق غير مسجلة في الهيكل (${num(f.unknownTeams.length)})</h4>
-      <p class="muted small">صفوف هذه الفرق مرفوضة حتى تُسجَّل الفرقة ويُحدد مركزها وقطاعها. ${can('settings.structure') ? 'سجّلها هنا ثم أعد التحقق بالملف نفسه.' : 'يسجّلها مسؤول الهيكل من «الإدارة ← الهيكل».'}</p>
-      <div class="tbl-wrap"><table class="tbl compact"><thead><tr><th>رمز الفرقة</th><th>الصفوف</th>${can('settings.structure') ? '<th>المركز</th><th>اسم الفرقة</th><th></th>' : ''}</tr></thead><tbody>
-      ${f.unknownTeams.map(t => `<tr data-team="${esc(t.code)}"><td dir="ltr"><code>${esc(t.code)}</code></td><td>${num(t.n)}</td>${can('settings.structure') ? `<td><select name="centerId"><option value="">— اختر —</option>${centers.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></td>
+      <p class="muted small">صفوف هذه الفرق مرفوضة حتى تُسجَّل الفرقة ويُحدد مركزها وقطاعها. ${canReg ? `سجّل فرق ${can('settings.structure') ? '' : 'قطاعك '}هنا ثم أعد التحقق بالملف نفسه.${can('settings.structure') ? '' : ' فرق القطاعات الأخرى يسجّلها مشرفوها.'}` : 'يسجّلها مشرف القطاع أو مدير النظام.'}</p>
+      <div class="tbl-wrap"><table class="tbl compact"><thead><tr><th>رمز الفرقة</th><th>الصفوف</th>${canReg ? '<th>المركز</th><th>اسم الفرقة</th><th></th>' : ''}</tr></thead><tbody>
+      ${f.unknownTeams.map(t => `<tr data-team="${esc(t.code)}"><td dir="ltr"><code>${esc(t.code)}</code></td><td>${num(t.n)}</td>${canReg ? `<td><select name="centerId"><option value="">— اختر —</option>${centers.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></td>
         <td><input name="name" value="${esc(t.code)}" maxlength="120"></td><td><button type="button" class="btn sm" data-add-team>تسجيل</button></td>` : ''}</tr>`).join('')}</tbody></table></div>
       <button type="button" class="btn sm" data-recheck>إعادة التحقق بالملف نفسه</button></section>` : ''}
     ${f.codes.length ? `<details class="sub" ${newCodes.length ? 'open' : ''}><summary>ترميزات البلاغ في الملف (${num(f.codes.length)})${newCodes.length ? ` — ${num(newCodes.length)} غير موجودة في الكتالوج` : ''}</summary>

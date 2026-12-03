@@ -37,6 +37,7 @@ export const PERMISSIONS = {
   'insights.view': 'تحليل المشاكل المتكررة من ملاحظات البلاغات (ضمن النطاق)',
   'reports.executive': 'التقرير التنفيذي للمدراء (ضمن النطاق)',
   'settings.structure': 'إدارة القطاعات والمراكز والفرق',
+  'structure.sector': 'إضافة وتعديل مراكز وفرق القطاع (ضمن قطاعه فقط)',
   'settings.policy': 'إدارة سياسات الخصوصية والاحتفاظ والتصدير والجلسات',
   'users.manage': 'إدارة المستخدمين والأدوار',
   'integrations.manage': 'إدارة التكاملات ومفاتيح الربط',
@@ -58,7 +59,7 @@ export const ROLES = {
     perms: ['dashboard.public', 'team.view', 'incident.view', 'incident.location.exact', 'incident.correct',
       'map.view', 'delay.create', 'delay.view', 'delay.review', 'teamnote.write', 'teamnote.view',
       'forecast.view', 'alert.view', 'alert.ack', 'followup.respond', 'maintenance.view', 'supply.view',
-      'inventory.view', 'data.import', 'export.kpi', 'settings.targets.sector', 'insights.view', 'reports.executive'],
+      'inventory.view', 'data.import', 'export.kpi', 'settings.targets.sector', 'insights.view', 'reports.executive', 'structure.sector'],
   },
   operations_control: {
     label: 'التحكم العملياتي',

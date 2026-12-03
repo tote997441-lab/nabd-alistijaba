@@ -327,3 +327,21 @@ test('مواقع البلاغات من ملف التصدير تظهر في «آ�
   const st = await s('/api/structure');
   assert.ok(st.body.centers.some(c => c.location && typeof c.location.lat === 'number'));
 });
+
+test('مشرف القطاع يضيف ويعدّل مراكز وفرق قطاعه فقط، ونقل الفرق وإعادة تسمية القطاع لمدير النظام', async () => {
+  const s = await session('demo.supervisor'); // قطاع نجران
+  const c = await s('/api/admin/centers', 'POST', { sectorId: 'NJ', name: 'مركز اختبار المشرف', code: 'NJ-SUPT', lat: '17.5', lng: '44.1' });
+  assert.equal(c.status, 200);
+  assert.equal((await s('/api/admin/centers/NJ-SUPT', 'PATCH', { name: 'مركز اختبار المشرف 2' })).status, 200);
+  const t = await s('/api/admin/teams', 'POST', { centerId: 'NJ-SUPT', name: 'فرقة اختبار', code: 'NP-9-9-9-TST' });
+  assert.equal(t.status, 200); assert.equal(t.body.sectorId, 'NJ');
+  assert.equal((await s('/api/admin/teams/NP-9-9-9-TST', 'PATCH', { unit: 'وحدة 9' })).status, 200);
+  // خارج قطاعه: ممنوع
+  assert.equal((await s('/api/admin/centers', 'POST', { sectorId: 'SH', name: 'x', code: 'SH-SUPT' })).status, 403);
+  const shCenter = (await s('/api/structure')).body.centers.find(x => x.sectorId === 'SH');
+  assert.equal((await s('/api/admin/teams', 'POST', { centerId: shCenter.id, name: 'x', code: 'SH-X-TST' })).status, 403);
+  assert.equal((await s(`/api/admin/centers/${shCenter.id}`, 'PATCH', { name: 'x' })).status, 403);
+  assert.equal((await s('/api/admin/sectors/NJ', 'PATCH', { name: 'x' })).status, 403);
+  // المسعف لا يملك الصلاحية
+  assert.equal((await (await session('demo.medic'))('/api/admin/teams', 'POST', { centerId: 'NJ-SUPT', name: 'x', code: 'NJ-MED-TST' })).status, 403);
+});

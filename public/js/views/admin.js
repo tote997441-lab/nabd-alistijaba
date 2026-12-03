@@ -9,7 +9,7 @@ const TABS = [
   { k: 'roles', label: 'الأدوار والصلاحيات', perm: () => can('users.manage') || can('audit.view') },
   { k: 'targets', label: 'المستهدفات والأوزان والعتبات', perm: () => can('settings.targets') },
   { k: 'codes', label: 'ترميز البلاغات والملاحظات', perm: () => can('settings.targets') },
-  { k: 'structure', label: 'القطاعات والمراكز والفرق', perm: () => can('settings.structure') },
+  { k: 'structure', label: 'القطاعات والمراكز والفرق', perm: () => can('settings.structure') || can('structure.sector') },
   { k: 'policy', label: 'الخصوصية والاحتفاظ والجلسات', perm: () => can('settings.policy') },
   { k: 'integrations', label: 'التكاملات', perm: () => can('integrations.manage') },
   { k: 'delegations', label: 'التفويضات الموثقة', perm: () => can('delegation.manage') },
@@ -143,10 +143,14 @@ function bindLoc() {
 }
 
 async function structure(box) {
-  const st = S.structure = await api('/api/structure');
+  const full = S.structure = await api('/api/structure');
+  // مشرف القطاع يرى قطاعه فقط ويضيف مراكزه وفرقه؛ مدير النظام يرى الكل
+  const all = can('settings.structure');
+  const st = all ? full : { ...full, sectors: full.sectors.filter(s => s.id === S.me.sectorId), centers: full.centers.filter(c => c.sectorId === S.me.sectorId), teams: full.teams.filter(t => t.sectorId === S.me.sectorId) };
   box.innerHTML = `<div class="toolbar end"><button class="btn" id="addC">+ مركز</button><button class="btn" id="addT">+ فرقة</button></div>
+    ${all ? '' : '<div class="alert info">تضيف هنا مراكز وفرق قطاعك وتعدّلها، بالرمز نفسه المستخدم في نظام الترحيل (مثل <code dir="ltr">NP-5-2-1-SNH</code>). نقل فرقة إلى قطاع آخر أو إيقافها يتم عن طريق مدير النظام.</div>'}
     <p class="muted small">موقع كل مركز يظهر على «خريطة البلاغات» ويُحسب منه ضغط المنطقة. يمكن لصق رابط الموقع من خرائط Google بدل كتابة الإحداثيات.</p>
-    ${st.sectors.map(s => `<section class="card"><header class="card-h"><h3>قطاع ${esc(s.name)} <small class="muted" dir="ltr">${esc(s.code)}</small></h3><button class="btn ghost sm" data-rs="${s.id}">إعادة تسمية</button></header>
+    ${st.sectors.map(s => `<section class="card"><header class="card-h"><h3>قطاع ${esc(s.name)} <small class="muted" dir="ltr">${esc(s.code)}</small></h3>${all ? `<button class="btn ghost sm" data-rs="${s.id}">إعادة تسمية</button>` : ''}</header>
       ${st.centers.filter(c => c.sectorId === s.id).map(c => `<div class="struct-c"><b>${esc(c.name)}</b> <code dir="ltr">${esc(c.code)}</code> ${c.location ? `<small class="muted" dir="ltr">📍 ${c.location.lat}, ${c.location.lng}</small>` : '<small class="warn-t">بلا موقع</small>'} <button class="btn ghost sm" data-ec="${c.id}">تعديل</button>
         <ul>${st.teams.filter(t => t.centerId === c.id).map(t => `<li>${esc(t.name)} <code dir="ltr">${esc(t.code)}</code> <small class="muted">${esc(t.unit || '')}</small> <button class="btn ghost xs" data-et="${t.id}">تعديل</button></li>`).join('') || '<li class="muted">لا توجد فرق</li>'}</ul></div>`).join('') || '<p class="muted">لا توجد مراكز — أضف ثلاثة مراكز على الأقل للقطاع.</p>'}</section>`).join('')}`;
   const reload = async () => { S.structure = await api('/api/structure'); structure(box); };
