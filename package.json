@@ -1,0 +1,15 @@
+{
+  "name": "nabd-alistijaba",
+  "version": "1.0.0",
+  "description": "نبض الاستجابة — لوحة تشغيلية لمؤشرات الإسعاف والفرق والملاحظات والصيانة والتموين الطبي مع التنبؤ بالذروة",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server/index.js",
+    "demo": "APP_MODE=demo node server/index.js",
+    "test": "node --test test/*.test.js",
+    "create-admin": "node server/cli/create-admin.js"
+  },
+  "license": "UNLICENSED"
+}

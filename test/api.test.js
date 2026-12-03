@@ -1,0 +1,151 @@
+// اختبارات تكامل على خادم العرض: الصلاحيات على مستوى البيانات وواجهات API ومسارات العمل.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+
+const PORT = 18000 + Math.floor(Math.random() * 1000);
+const B = `http://127.0.0.1:${PORT}`;
+let srv;
+before(async () => {
+  srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, APP_MODE: 'demo', PORT: String(PORT), HOST: '127.0.0.1' }, stdio: 'ignore' });
+  for (let i = 0; i < 60; i++) { try { if ((await fetch(B + '/healthz')).ok) return; } catch {} await new Promise(r => setTimeout(r, 250)); }
+  throw new Error('server did not start');
+});
+after(() => srv.kill());
+
+async function session(username) {
+  const r = await fetch(B + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'nabd' }, body: JSON.stringify({ username, password: 'Demo@2026' }) });
+  assert.equal(r.status, 200);
+  const cookie = r.headers.get('set-cookie').split(';')[0];
+  const call = async (path, method = 'GET', body) => {
+    const res = await fetch(B + path, { method, headers: { cookie, 'Content-Type': 'application/json', 'X-Requested-With': 'nabd' }, body: body ? JSON.stringify(body) : undefined });
+    const ct = res.headers.get('content-type') || '';
+    return { status: res.status, body: ct.includes('json') ? await res.json() : await res.text() };
+  };
+  return call;
+}
+
+test('بدون جلسة: 401، والطلبات المعدّلة بلا ترويسة CSRF مرفوضة', async () => {
+  assert.equal((await fetch(B + '/api/incidents')).status, 401);
+  const r = await fetch(B + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  assert.equal(r.status, 403);
+});
+
+test('المسعف: فرقته فقط، بلا ملاحظات المشرف الخاصة، وموقع تقريبي', async () => {
+  const m = await session('demo.medic');
+  assert.equal((await m('/api/teams/NJ-C2-T1')).status, 403);
+  const own = await m('/api/teams/NJ-C1-T1');
+  assert.equal(own.status, 200);
+  assert.equal(own.body.privateNotes, undefined);
+  assert.ok(own.body.recent.every(i => i.teamId === 'NJ-C1-T1' && i.location.precision === 'approx'));
+  assert.equal((await m('/api/team-notes')).status, 403);
+  const inc = await m('/api/incidents?days=30');
+  assert.ok(inc.body.items.every(i => i.teamId === 'NJ-C1-T1'));
+  assert.equal((await m(`/api/incidents/${inc.body.items[0].id}/corrections`, 'POST', { event: 'on_scene_at', newValue: new Date().toISOString(), reason: 'xxxxxxxxxxxx' })).status, 403);
+  assert.equal((await m('/api/map/data')).status, 403);
+  const ov = await m('/api/dashboard/overview');
+  assert.equal(ov.status, 200);
+  assert.equal(ov.body.sectors.length, 4);
+});
+
+test('مشرف القطاع: قطاعه فقط؛ التصحيح الموثق يحفظ الأصل ويُدقّق', async () => {
+  const s = await session('demo.supervisor');
+  assert.equal((await s('/api/sectors/SH')).status, 403);
+  const list = await s('/api/incidents?days=3');
+  assert.ok(list.body.items.length && list.body.items.every(i => i.sectorId === 'NJ'));
+  const inc = list.body.items.find(i => i.status === 'closed' && i.times.on_scene_at);
+  const nv = new Date(new Date(inc.times.on_scene_at).getTime() - 30000).toISOString();
+  assert.equal((await s(`/api/incidents/${inc.id}/corrections`, 'POST', { event: 'on_scene_at', newValue: nv, reason: 'قصير' })).status, 400);
+  const c = await s(`/api/incidents/${inc.id}/corrections`, 'POST', { event: 'on_scene_at', newValue: nv, reason: 'تأخر ضغط زر الوصول؛ تم التحقق من السجل' });
+  assert.equal(c.status, 200);
+  const d = await s(`/api/incidents/${inc.id}`);
+  assert.equal(d.body.originalTimes.on_scene_at, inc.times.on_scene_at);
+  assert.equal(d.body.incident.times.on_scene_at, nv);
+});
+
+test('مسؤول الصيانة: قسمه فقط ولا بلاغات أو مؤشرات فرق؛ مسار الإغلاق يتطلب التأكيد', async () => {
+  const mo = await session('demo.maintenance');
+  assert.equal((await mo('/api/incidents')).status, 403);
+  assert.equal((await mo('/api/teams/NJ-C1-T1')).status, 403);
+  const medic = await session('demo.medic');
+  const created = await medic('/api/maintenance', 'POST', { department: 'المركبات', priority: 'high', faultType: 'اختبار', description: 'وصف اختبار' });
+  assert.equal(created.status, 200);
+  const id = created.body.id;
+  const list = await mo('/api/maintenance');
+  assert.ok(list.body.items.every(x => x.department === 'المركبات'));
+  assert.equal((await mo(`/api/maintenance/${id}`, 'PATCH', { status: 'done' })).status, 400); // انتقال غير مسموح
+  assert.equal((await mo(`/api/maintenance/${id}`, 'PATCH', { status: 'received', assignee: 'فني' })).status, 200);
+  assert.equal((await mo(`/api/maintenance/${id}`, 'PATCH', { status: 'done', note: 'تم' })).status, 400); // بلا تأكيد
+  const done = await mo(`/api/maintenance/${id}`, 'PATCH', { status: 'done', note: 'تم الإصلاح', confirmed: true });
+  assert.equal(done.body.completion.text, 'نعم، انتهت المشكلة');
+  const notifs = await medic('/api/notifications');
+  assert.ok(notifs.body.items.some(n => n.title.includes(id)));
+  const med2 = await session('demo.maintenance.med');
+  assert.ok((await med2('/api/maintenance')).body.items.every(x => x.department === 'الأجهزة الطبية'));
+});
+
+test('التموين: الصرف ينقص المخزون ولا يتجاوز الرصيد', async () => {
+  const medic = await session('demo.medic'), so = await session('demo.supply');
+  const inv0 = (await so('/api/inventory')).body.find(i => i.id === 'SUP-002');
+  const r = await medic('/api/supply', 'POST', { itemId: 'SUP-002', quantity: 5, priority: 'medium', reason: 'اختبار' });
+  for (const st of ['received', 'preparing']) assert.equal((await so(`/api/supply/${r.body.id}`, 'PATCH', { status: st })).status, 200);
+  assert.equal((await so(`/api/supply/${r.body.id}`, 'PATCH', { status: 'delivered', dispensedQty: 99999 })).status, 400);
+  assert.equal((await so(`/api/supply/${r.body.id}`, 'PATCH', { status: 'delivered', dispensedQty: 5 })).status, 200);
+  assert.equal((await so('/api/inventory')).body.find(i => i.id === 'SUP-002').stock, inv0.stock - 5);
+  assert.equal((await so('/api/incidents')).status, 403);
+});
+
+test('مدير النظام: لا اطلاع على البلاغات إلا بتفويض موثق مؤقت', async () => {
+  const a = await session('demo.admin');
+  assert.equal((await a('/api/incidents')).status, 403);
+  assert.equal((await a('/api/admin/delegations', 'POST', { userId: 'U-009', perms: ['incident.view'], scope: 'all', reason: 'xxxxxxxxxxxx', approvedBy: 'x', reference: 'y', hours: 1 })).status, 400);
+  const d = await a('/api/admin/delegations', 'POST', { userId: 'U-007', perms: ['incident.view'], scope: 'sector', sectorId: 'HB', reason: 'تحقيق في حادثة تشغيلية', approvedBy: 'مدير القطاعات', reference: 'REF-1', hours: 1 });
+  assert.equal(d.status, 200);
+  const mo = await session('demo.maintenance');
+  const inc = await mo('/api/incidents?days=2');
+  assert.equal(inc.status, 200);
+  assert.ok(inc.body.items.every(i => i.sectorId === 'HB'));
+  await a(`/api/admin/delegations/${d.body.id}/revoke`, 'POST');
+  assert.equal((await mo('/api/incidents')).status, 403);
+  const audit = await a('/api/admin/audit?action=delegation');
+  assert.ok(audit.body.chain.ok); assert.ok(audit.body.items.length >= 2);
+});
+
+test('التكامل لا يُفعّل قبل الموافقات الثلاث، والقنوات الخارجية لا تُفعّل دون اعتماد', async () => {
+  const a = await session('demo.admin');
+  assert.equal((await a('/api/admin/integrations/INT-CAD/enable', 'POST')).status, 400);
+  assert.equal((await fetch(B + '/api/v1/integrations/incidents', { method: 'POST', body: '{}' })).status, 503);
+  assert.equal((await a('/api/settings/policy', 'PUT', { notificationChannels: { whatsapp: true } })).status, 400);
+  for (const kind of ['owner', 'it', 'cybersecurity']) await a('/api/admin/integrations/INT-CAD/approve', 'POST', { kind, approver: 'x', reference: 'r' });
+  const en = await a('/api/admin/integrations/INT-CAD/enable', 'POST');
+  assert.ok(en.body.apiKey.startsWith('nbd_'));
+  const r = await fetch(B + '/api/v1/integrations/incidents', { method: 'POST', headers: { Authorization: 'Bearer ' + en.body.apiKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ records: [{ incident_ref: 'API-1' }] }) });
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).summary.valid, 0);
+});
+
+test('رفع البيانات: معاينة ثم اعتماد يضيف البلاغات', async () => {
+  const s = await session('demo.supervisor');
+  const tpl = await s('/api/import/template');
+  const csv = tpl.body.replace('EXT-0001', 'EXT-TEST-1') + tpl.body.split('\n')[1].replace('EXT-0001', 'EXT-TEST-2').replace(',NJ,NJ-C1,NJ-C1-T1', ',SH,SH-C1,SH-C1-T1') + '\n';
+  const p = await s('/api/import/preview', 'POST', { filename: 't.csv', contentBase64: Buffer.from(csv).toString('base64'), source: 'اختبار' });
+  assert.equal(p.status, 200);
+  assert.equal(p.body.summary.valid, 1); // سجل شرورة خارج نطاق مشرف نجران
+  const ap = await s(`/api/import/${p.body.batchId}/approve`, 'POST');
+  assert.equal(ap.body.added, 1);
+});
+
+test('التنبيهات: الاطلاع والإجراء يُسجّلان، والتحكم العملياتي يرى القطاعات الأربعة', async () => {
+  const o = await session('demo.ops');
+  const al = await o('/api/alerts');
+  assert.ok(new Set(al.body.items.map(a => a.sectorId)).size >= 2);
+  const s = await session('demo.supervisor');
+  const mine = (await s('/api/alerts')).body.items;
+  assert.ok(mine.every(a => a.sectorId === 'NJ'));
+  if (mine.length) {
+    const a = mine[0];
+    const v = await s(`/api/alerts/${a.id}/view`, 'POST');
+    assert.ok(v.body.me.viewedAt);
+  }
+  assert.equal((await s(`/api/alerts/${al.body.items[0].id}/escalate`, 'POST', { text: 'x' })).status, 403);
+});

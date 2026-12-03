@@ -1,0 +1,87 @@
+// الإعدادات القابلة للضبط. في وضع التشغيل تبدأ المستهدفات والسعات فارغة (null)
+// ولا يحسب التطبيق نسب الالتزام قبل أن تُدخلها الجهة وتعتمدها.
+// في وضع العرض تُستخدم قيم توضيحية موسومة بأنها «غير معتمدة».
+
+export const STAGE_KEYS = ['dispatch', 'ack', 'departure', 'travel', 'scene', 'transport', 'handover', 'turnaround', 'response'];
+export const PRIORITIES = [
+  { key: 'P1', label: 'أولوية 1 — حرجة' },
+  { key: 'P2', label: 'أولوية 2 — عاجلة' },
+  { key: 'P3', label: 'أولوية 3 — غير عاجلة' },
+];
+export const INCIDENT_TYPES = [
+  { key: 'medical', label: 'حالة مرضية' },
+  { key: 'trauma', label: 'إصابة / حادث' },
+  { key: 'rta', label: 'حادث مروري' },
+  { key: 'cardiac', label: 'قلبية / تنفسية' },
+  { key: 'transfer', label: 'نقل بين منشآت' },
+];
+export const DELAY_REASONS = [
+  { key: 'distance', label: 'بعد المسافة' },
+  { key: 'traffic', label: 'ازدحام' },
+  { key: 'hospital_wait', label: 'انتظار مستشفى' },
+  { key: 'vehicle_fault', label: 'تعطل مركبة' },
+  { key: 'comms', label: 'ضعف اتصال' },
+  { key: 'address', label: 'صعوبة تحديد العنوان' },
+  { key: 'weather', label: 'ظروف جوية / طريق' },
+  { key: 'other', label: 'سبب آخر' },
+];
+
+function emptyTargets() {
+  const t = {};
+  for (const p of PRIORITIES) { t[p.key] = {}; for (const s of STAGE_KEYS) t[p.key][s] = null; }
+  return t;
+}
+
+// قيم توضيحية لوضع العرض فقط (بالدقائق) — ليست مستهدفات معتمدة لأي جهة
+function demoTargets() {
+  return {
+    P1: { dispatch: 2, ack: 1, departure: 2, travel: 12, scene: 15, transport: 20, handover: 15, turnaround: 20, response: 15 },
+    P2: { dispatch: 3, ack: 2, departure: 3, travel: 18, scene: 20, transport: 25, handover: 20, turnaround: 25, response: 22 },
+    P3: { dispatch: 5, ack: 3, departure: 5, travel: 30, scene: 25, transport: 30, handover: 25, turnaround: 30, response: 40 },
+  };
+}
+
+export function defaultSettings(mode) {
+  const demo = mode === 'demo';
+  return {
+    approvalStatus: demo ? 'demo_unapproved' : 'not_configured',
+    approvedBy: null,
+    approvedAt: null,
+    targets: {
+      byPriority: demo ? demoTargets() : emptyTargets(),
+      // استثناءات حسب نوع البلاغ: byType[type][priority][stage]
+      byType: demo ? { transfer: { P3: { response: 60, travel: 45 } } } : {},
+    },
+    trend: { stableMarginPct: 3, stableMarginPoints: 2, referencePeriod: 'previous' },
+    // أوزان المؤشر المركب: الالتزام بالمستهدف + p90 + المتوسط (لا يُحسب من المتوسط وحده)
+    compositeWeights: demo ? { compliance: 0.6, p90: 0.25, mean: 0.15 } : { compliance: null, p90: null, mean: null },
+    ranking: { minIncidents: demo ? 8 : null, peerVisibility: 'named' /* named | anonymized */ },
+    fairness: { type: true, priority: true, distance: true, road: true, readiness: true, hospitalWait: true },
+    forecast: {
+      enabled: true,
+      minHistoryWeeks: demo ? 3 : null,
+      horizonHours: 24,
+      peakFactor: demo ? 1.3 : null,
+      alertLevels: demo ? { watch: 0.85, high: 1.0, critical: 1.25 } : { watch: null, high: null, critical: null },
+      minConfidenceForAlert: demo ? 0.45 : null,
+      capacityPerTeamPerHour: demo ? 0.5 : null,
+    },
+    maintenanceSlaHours: demo ? { high: 24, medium: 72, low: 168 } : { high: null, medium: null, low: null },
+    supplySlaHours: demo ? { high: 12, medium: 48, low: 120 } : { high: null, medium: null, low: null },
+    maintenanceDepartments: ['المركبات', 'الأجهزة الطبية', 'الاتصالات والأنظمة'],
+    delayReasons: DELAY_REASONS,
+    incidentTypes: INCIDENT_TYPES,
+    priorities: PRIORITIES,
+    policy: {
+      sessionIdleMinutes: 15,
+      sessionMaxHours: 8,
+      retentionDays: { incidents: null, notes: null, requests: null, audit: null, notifications: 90 },
+      exportRoles: ['sector_supervisor', 'sectors_manager'],
+      exportIncludesIdentifiers: false,
+      allowAttachments: true,
+      maxAttachmentKb: 400,
+      notificationChannels: { inApp: true, email: false, whatsapp: false, sms: false },
+      approvedExternalChannels: [],
+    },
+  };
+}

@@ -1,0 +1,2 @@
+﻿incident_ref,sector_code,center_code,team_code,type,priority,received_at,dispatched_at,ack_at,departed_at,on_scene_at,left_scene_at,at_hospital_at,handover_at,available_at,distance_km,road_condition,hospital_wait_min,team_readiness,lat,lng
+EXT-0001,NJ,NJ-C1,NJ-C1-T1,medical,P2,2026-11-30 14:02:10,2026-11-30 14:03:40,2026-11-30 14:04:20,2026-11-30 14:05:55,2026-11-30 14:17:30,2026-11-30 14:33:00,2026-11-30 14:48:10,2026-11-30 15:01:00,2026-11-30 15:14:00,9.5,normal,4,at_center,17.5012,44.1403
