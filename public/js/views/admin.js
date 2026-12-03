@@ -35,13 +35,29 @@ function scopeFields(u = {}) {
     <p class="muted small">النطاق يُطبَّق على الخادم: القطاع لمشرف القطاع، والفرقة للمسعف، والقسم لمسؤولي الصيانة والتموين.</p>`;
 }
 
+// رابط التطبيق للموظفين: يُسلَّم مع اسم المستخدم عبر قنوات الجهة المعتمدة (التطبيق لا يرسله خارجيًا)
+function appLinkCard() {
+  const url = location.origin + '/';
+  return `<section class="card app-link"><header class="card-h"><h3>رابط التطبيق للموظفين</h3></header>
+    <div class="row-flex"><code dir="ltr" id="appUrl">${esc(url)}</code><button type="button" class="btn sm" id="copyUrl">نسخ الرابط</button></div>
+    <p class="muted small">يفتح الموظف الرابط ويدخل بحسابه، ثم يثبّته على جواله: أندرويد ← زر «تثبيت التطبيق»، آيفون ← Safari ثم المشاركة ثم «إضافة إلى الشاشة الرئيسية».
+    سلّم الرابط وبيانات الدخول عبر قنوات الجهة المعتمدة فقط؛ التطبيق لا يرسل رسائل خارجية.${location.protocol !== 'https:' && !/^(localhost|127\.)/.test(location.hostname) ? ' <b>تنبيه:</b> الرابط ليس HTTPS، والتثبيت يتطلب HTTPS.' : ''}</p></section>`;
+}
+function bindAppLink(box) {
+  box.querySelector('#copyUrl')?.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(box.querySelector('#appUrl').textContent); toast('تم نسخ الرابط'); }
+    catch { toast('تعذر النسخ — انسخ الرابط يدويًا', 'err'); }
+  });
+}
+
 async function users(box) {
   S._roles ||= await api('/api/admin/roles');
   const list = await api('/api/admin/users');
-  box.innerHTML = `<div class="toolbar end"><button class="btn primary" id="addU">+ مستخدم</button></div>
+  box.innerHTML = `${appLinkCard()}<div class="toolbar end"><button class="btn primary" id="addU">+ مستخدم</button></div>
     <div class="tbl-wrap"><table class="tbl"><thead><tr><th>المستخدم</th><th>الدور</th><th>النطاق</th><th>الحالة</th><th>آخر دخول</th><th></th></tr></thead><tbody>
     ${list.map(u => `<tr><td><b>${esc(u.displayName)}</b><small class="block muted" dir="ltr">${esc(u.username)}</small>${u.demo ? '<span class="tag demo">تجريبي</span>' : ''}</td><td>${esc(u.roleLabel)}</td><td><small>${esc(u.scopeLabel)}</small></td>
       <td>${u.active ? badge('نشط', 'ok') : badge('معطل', 'muted')}</td><td>${fmtDT(u.lastLoginAt)}</td><td><button class="btn ghost sm" data-u="${u.id}">تعديل</button></td></tr>`).join('')}</tbody></table></div>`;
+  bindAppLink(box);
   box.querySelector('#addU').onclick = () => modal('مستخدم جديد', `<div class="row2"><label>اسم المستخدم<input name="username" required dir="ltr"></label><label>الاسم المعروض<input name="displayName" required></label></div>
     ${scopeFields()}<label>كلمة مرور مؤقتة<input name="password" type="password" required minlength="10" dir="ltr"></label>`,
     { wide: true, onSubmit: async v => { await api('/api/admin/users', { method: 'POST', body: v }); toast('تم إنشاء المستخدم'); users(box); } });
@@ -111,20 +127,36 @@ async function targets(box) {
     { onSubmit: async v => { await api('/api/settings/approve', { method: 'POST', body: v }); toast('تم الاعتماد'); targets(box); } }));
 }
 
+// حقول الموقع: لصق رابط خرائط Google أو «خط العرض، خط الطول» يملأ الإحداثيات تلقائيًا
+function locFields(loc) {
+  return `<label>رابط الموقع من خرائط Google أو الإحداثيات<input name="gmap" dir="ltr" placeholder="https://maps.google.com/...@17.49,44.13  أو  17.49, 44.13"></label>
+    <div class="row2"><label>خط العرض<input name="lat" type="number" step="any" value="${loc ? loc.lat : ''}"></label><label>خط الطول<input name="lng" type="number" step="any" value="${loc ? loc.lng : ''}"></label></div>`;
+}
+function parseCoords(s) {
+  s = String(s || '').trim();
+  const m = s.match(/@(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/) || s.match(/[?&](?:q|query|ll|destination)=(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/) || s.match(/^(-?\d{1,2}(?:\.\d+)?)\s*[,،\s]\s*(-?\d{1,3}(?:\.\d+)?)$/);
+  return m ? { lat: +m[1], lng: +m[2] } : null;
+}
+function bindLoc() {
+  const f = document.querySelector('.modal-wrap form'); if (!f?.gmap) return;
+  f.gmap.addEventListener('input', () => { const c = parseCoords(f.gmap.value); if (c) { f.lat.value = c.lat; f.lng.value = c.lng; } });
+}
+
 async function structure(box) {
   const st = S.structure = await api('/api/structure');
   box.innerHTML = `<div class="toolbar end"><button class="btn" id="addC">+ مركز</button><button class="btn" id="addT">+ فرقة</button></div>
+    <p class="muted small">موقع كل مركز يظهر على «خريطة البلاغات» ويُحسب منه ضغط المنطقة. يمكن لصق رابط الموقع من خرائط Google بدل كتابة الإحداثيات.</p>
     ${st.sectors.map(s => `<section class="card"><header class="card-h"><h3>قطاع ${esc(s.name)} <small class="muted" dir="ltr">${esc(s.code)}</small></h3><button class="btn ghost sm" data-rs="${s.id}">إعادة تسمية</button></header>
-      ${st.centers.filter(c => c.sectorId === s.id).map(c => `<div class="struct-c"><b>${esc(c.name)}</b> <code dir="ltr">${esc(c.code)}</code> <button class="btn ghost sm" data-ec="${c.id}">تعديل</button>
+      ${st.centers.filter(c => c.sectorId === s.id).map(c => `<div class="struct-c"><b>${esc(c.name)}</b> <code dir="ltr">${esc(c.code)}</code> ${c.location ? `<small class="muted" dir="ltr">📍 ${c.location.lat}, ${c.location.lng}</small>` : '<small class="warn-t">بلا موقع</small>'} <button class="btn ghost sm" data-ec="${c.id}">تعديل</button>
         <ul>${st.teams.filter(t => t.centerId === c.id).map(t => `<li>${esc(t.name)} <code dir="ltr">${esc(t.code)}</code> <small class="muted">${esc(t.unit || '')}</small> <button class="btn ghost xs" data-et="${t.id}">تعديل</button></li>`).join('') || '<li class="muted">لا توجد فرق</li>'}</ul></div>`).join('') || '<p class="muted">لا توجد مراكز — أضف ثلاثة مراكز على الأقل للقطاع.</p>'}</section>`).join('')}`;
   const reload = async () => { S.structure = await api('/api/structure'); structure(box); };
-  box.querySelector('#addC').onclick = () => modal('مركز جديد', `<label>القطاع<select name="sectorId">${options(st.sectors)}</select></label><div class="row2"><label>الاسم<input name="name" required></label><label>الرمز<input name="code" required dir="ltr" placeholder="NJ-C5"></label></div><div class="row2"><label>خط العرض<input name="lat" type="number" step="any"></label><label>خط الطول<input name="lng" type="number" step="any"></label></div>`,
-    { onSubmit: async v => { await api('/api/admin/centers', { method: 'POST', body: v }); toast('تمت الإضافة'); reload(); } });
+  box.querySelector('#addC').onclick = () => modal('مركز جديد', `<label>القطاع<select name="sectorId">${options(st.sectors)}</select></label><div class="row2"><label>الاسم<input name="name" required></label><label>الرمز<input name="code" required dir="ltr" placeholder="NJ-C5"></label></div>${locFields(null)}`,
+    { onSubmit: async v => { delete v.gmap; await api('/api/admin/centers', { method: 'POST', body: v }); toast('تمت الإضافة'); reload(); } }) && bindLoc();
   box.querySelector('#addT').onclick = () => modal('فرقة جديدة', `<label>المركز<select name="centerId">${options(st.centers)}</select></label><div class="row2"><label>الاسم<input name="name" required></label><label>الرمز<input name="code" required dir="ltr"></label></div><label>الوحدة / المركبة<input name="unit"></label>`,
     { onSubmit: async v => { await api('/api/admin/teams', { method: 'POST', body: v }); toast('تمت الإضافة'); reload(); } });
   box.querySelectorAll('[data-rs]').forEach(b => b.onclick = () => modal('إعادة تسمية القطاع', `<label>الاسم<input name="name" required value="${esc(sectorName(b.dataset.rs))}"></label>`, { onSubmit: async v => { await api(`/api/admin/sectors/${b.dataset.rs}`, { method: 'PATCH', body: v }); reload(); } }));
-  box.querySelectorAll('[data-ec]').forEach(b => b.onclick = () => modal('تعديل المركز', `<label>الاسم<input name="name" required value="${esc(centerName(b.dataset.ec))}"></label><div class="row2"><label>خط العرض<input name="lat" type="number" step="any"></label><label>خط الطول<input name="lng" type="number" step="any"></label></div>`,
-    { onSubmit: async v => { if (!v.lat || !v.lng) { delete v.lat; delete v.lng; } await api(`/api/admin/centers/${b.dataset.ec}`, { method: 'PATCH', body: v }); reload(); } }));
+  box.querySelectorAll('[data-ec]').forEach(b => b.onclick = () => { const c = st.centers.find(x => x.id === b.dataset.ec); modal('تعديل المركز', `<label>الاسم<input name="name" required value="${esc(c.name)}"></label>${locFields(c.location)}`,
+    { onSubmit: async v => { delete v.gmap; if (!v.lat || !v.lng) { delete v.lat; delete v.lng; } await api(`/api/admin/centers/${c.id}`, { method: 'PATCH', body: v }); toast('تم الحفظ'); reload(); } }); bindLoc(); });
   box.querySelectorAll('[data-et]').forEach(b => b.onclick = () => { const t = st.teams.find(x => x.id === b.dataset.et); modal('تعديل الفرقة', `<label>الاسم<input name="name" required value="${esc(t.name)}"></label><label>الوحدة<input name="unit" value="${esc(t.unit || '')}"></label><label>الحالة<select name="status">${options([{ value: '', label: 'دون تغيير' }, { value: 'available', label: 'متاحة' }, { value: 'busy', label: 'في مهمة' }, { value: 'off_duty', label: 'خارج المناوبة' }])}</select></label>`,
     { onSubmit: async v => { await api(`/api/admin/teams/${t.id}`, { method: 'PATCH', body: v }); reload(); } }); });
 }

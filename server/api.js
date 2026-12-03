@@ -71,7 +71,7 @@ r('GET', '/api/me', ({ user }) => ({
 
 r('GET', '/api/structure', () => ({
   sectors: store.data.sectors.map(s => ({ id: s.id, name: s.name, code: s.code })),
-  centers: store.data.centers.map(c => ({ id: c.id, name: c.name, code: c.code, sectorId: c.sectorId })),
+  centers: store.data.centers.map(c => ({ id: c.id, name: c.name, code: c.code, sectorId: c.sectorId, location: c.location || null })),
   teams: store.data.teams.map(t => ({ id: t.id, name: t.name, code: t.code, sectorId: t.sectorId, centerId: t.centerId, unit: t.unit })),
   events: EVENTS, stages: STAGES, shifts: SHIFTS,
   delayReasons: store.settings.delayReasons, incidentTypes: store.settings.incidentTypes, priorities: store.settings.priorities,
@@ -475,11 +475,23 @@ r('POST', '/api/alerts/:id/escalate', ({ user, params, body, ip }) => {
 const STATUS_LABELS = { new: 'جديد', en_route: 'الفرقة في الطريق', on_scene: 'وصلت للموقع', transporting: 'نقل إلى المستشفى', closed: 'مغلق', cancelled: 'سُحبت الفرقة / أُلغي', rejected: 'رُفض' };
 r('GET', '/api/map/data', ({ user, query }) => {
   need(user, 'map.view');
-  const hours = Math.min(Number(query.hours || 6), 72);
+  const hours = Math.min(Number(query.hours || 6), 168);
   const since = Date.now() - hours * 3600000;
   const corr = correctionsMap();
+  // «آخر ملف معتمد»: بلاغات آخر دفعة رُفعت واعتُمدت، مهما كان تاريخها (الملفات عادة لأيام سابقة)
+  const lastBatch = query.batch === 'latest' ? store.data.importBatches.filter(b => b.status === 'approved' && b.addedCount).sort((a, b) => (a.approvedAt < b.approvedAt ? 1 : -1))[0] : null;
+  let noLocation = 0;
   const incidents = store.data.incidents.filter(i => {
     if (!scoped(user, i, 'incident.view')) return false;
+    if (query.batch === 'latest') {
+      if (!lastBatch || i.batchId !== lastBatch.id) return false;
+      if (query.sectorId && i.sectorId !== query.sectorId) return false;
+      if (query.centerId && i.centerId !== query.centerId) return false;
+      if (query.priority && i.priority !== query.priority) return false;
+      if (query.status && i.status !== query.status) return false;
+      if (!i.location) { noLocation++; return false; }
+      return true;
+    }
     if (query.sectorId && i.sectorId !== query.sectorId) return false;
     if (query.centerId && i.centerId !== query.centerId) return false;
     if (query.priority && i.priority !== query.priority) return false;
@@ -498,7 +510,8 @@ r('GET', '/api/map/data', ({ user, query }) => {
     return { id: c.id, name: c.name, sectorId: c.sectorId, location: c.location, teams: teams.map(t => ({ id: t.id, name: t.name, status: t.status })), active, available,
       pressure: available ? +(active / available).toFixed(2) : active > 0 ? 9 : 0 };
   });
-  return { incidents, centers, statusLabels: STATUS_LABELS, precision: P(user, 'incident.location.exact') ? 'exact' : 'approx', demo: config.isDemo };
+  return { incidents, centers, statusLabels: STATUS_LABELS, precision: P(user, 'incident.location.exact') ? 'exact' : 'approx', demo: config.isDemo,
+    batch: lastBatch ? { id: lastBatch.id, filename: lastBatch.filename, approvedAt: lastBatch.approvedAt, added: lastBatch.addedCount, noLocation } : null };
 });
 // مفتاح Google Maps يُقرأ من البيئة عند التشغيل فقط ويُرسل للمستخدم المخوّل لعرض الخريطة.
 // مفتاح المتصفح مرئي للعميل بطبيعته، لذلك يجب تقييده بالنطاق (HTTP referrer) وبواجهة Maps JavaScript API.
@@ -728,6 +741,15 @@ r('POST', '/api/import/:id/approve', ({ user, params, ip }) => {
   }
   b.status = 'approved'; b.approvedAt = nowIso(); b.approvedBy = user.id; b.addedCount = added; b.rows = [];
   invalidateForecasts();
+  // إشعار داخل التطبيق فقط لكل من تقع البلاغات الجديدة ضمن نطاقه (دون أي قناة خارجية)
+  if (added) {
+    const fresh = store.data.incidents.filter(i => i.batchId === b.id);
+    for (const u of store.data.users) {
+      if (!u.active || u.id === user.id) continue;
+      const n = fresh.filter(i => scoped(u, i, 'incident.view')).length;
+      if (n) store.notify([u.id], { kind: 'data_update', title: 'بيانات جديدة معتمدة', body: `أُضيف ${n} بلاغ ضمن نطاقك`, link: '#/' });
+    }
+  }
   store.audit(user, 'import.approve', b.id, { added }, ip);
   return { ok: true, added };
 });

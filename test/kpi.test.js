@@ -93,3 +93,13 @@ test('محوّل التصدير: التاريخ الأمريكي، اليوم أ
   assert.equal(guessType('ألم الظهر (غير مرتبط بإصابة)'), 'medical');
   assert.equal(guessType('سقوط'), 'trauma');
 });
+
+test('قراءة الإحداثيات: أرقام أو رابط خرائط Google', async () => {
+  const { parseCoords } = await import('../server/dispatch-export.js');
+  assert.deepEqual(parseCoords('17.4933, 44.1277'), { lat: 17.4933, lng: 44.1277 });
+  assert.deepEqual(parseCoords('17.4933،44.1277'), { lat: 17.4933, lng: 44.1277 });
+  assert.deepEqual(parseCoords('https://www.google.com/maps/place/x/@17.4933,44.1277,15z'), { lat: 17.4933, lng: 44.1277 });
+  assert.deepEqual(parseCoords('https://maps.google.com/?q=17.5,44.13'), { lat: 17.5, lng: 44.13 });
+  assert.equal(parseCoords('حي الفيصلية'), null);
+  assert.equal(parseCoords('120.5, 44'), null);
+});

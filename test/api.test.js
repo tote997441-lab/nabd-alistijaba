@@ -298,3 +298,32 @@ test('ملف تصدير نظام الترحيل: يُتعرف عليه ويُح�
   assert.equal((await s('/api/reports/executive?sectorId=SH')).status, 403);
   assert.equal((await (await session('demo.medic'))('/api/reports/executive')).status, 403);
 });
+
+test('مواقع البلاغات من ملف التصدير تظهر في «آخر ملف معتمد» على الخريطة، وإشعار داخلي لمن يقع ضمن نطاقه', async () => {
+  const s = await session('demo.supervisor');
+  const H = 'رقم البلاغ,تاريخ البلاغ,نوع البلاغ,الفرقة,الحالة,وقت الارسال,القبول / الرفض,التحرك,الوصول,الإغلاق,الإحداثيات';
+  const rows = [
+    '7701,11/5/2025 9:15:00 PM,26 شخص مريض,NJ-C1-T1,إغلاق المهمة,11/5/2025 9:15:30 PM,11/5/2025 9:15:50 PM,11/5/2025 9:16:30 PM,11/5/2025 9:22:00 PM,11/5/2025 9:50:00 PM,"17.4933, 44.1277"',
+    '7702,11/5/2025 10:15:00 PM,26 شخص مريض,NJ-C1-T1,إغلاق المهمة,11/5/2025 10:15:30 PM,11/5/2025 10:15:50 PM,11/5/2025 10:16:30 PM,11/5/2025 10:22:00 PM,11/5/2025 10:50:00 PM,"https://www.google.com/maps/@17.51,44.15,14z"',
+    '7703,11/5/2025 11:15:00 PM,26 شخص مريض,NJ-C1-T1,إغلاق المهمة,11/5/2025 11:15:30 PM,11/5/2025 11:15:50 PM,11/5/2025 11:16:30 PM,11/5/2025 11:22:00 PM,11/5/2025 11:50:00 PM,',
+  ];
+  const csv = H + '\n' + rows.join('\n') + '\n';
+  const p = await s('/api/import/preview', 'POST', { filename: 'loc.csv', contentBase64: Buffer.from(csv).toString('base64'), source: 'اختبار' });
+  assert.equal(p.status, 200);
+  assert.equal(p.body.format.hasLocation, true); assert.equal(p.body.format.located, 2);
+  const ap = await s(`/api/import/${p.body.batchId}/approve`, 'POST');
+  assert.equal(ap.body.added, 3);
+  const m = await s('/api/map/data?batch=latest');
+  assert.equal(m.status, 200);
+  assert.equal(m.body.batch.added, 3); assert.equal(m.body.batch.noLocation, 1);
+  assert.equal(m.body.incidents.length, 2);
+  assert.ok(m.body.incidents.every(i => i.location && Math.abs(i.location.lat - 17.5) < 0.1));
+  // المدير يصله إشعار داخلي، ومسؤول التموين (خارج النطاق) لا
+  const mg = await (await session('demo.manager'))('/api/notifications');
+  assert.ok(mg.body.items.some(n => n.kind === 'data_update' && n.body.includes('3')));
+  const sp = await (await session('demo.supply'))('/api/notifications');
+  assert.ok(!sp.body.items.some(n => n.kind === 'data_update'));
+  // مواقع المراكز متاحة في الهيكل
+  const st = await s('/api/structure');
+  assert.ok(st.body.centers.some(c => c.location && typeof c.location.lat === 'number'));
+});

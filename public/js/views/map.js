@@ -33,9 +33,10 @@ export async function render(root) {
       <label>المركز<select name="centerId"></select></label>
       <label>حالة البلاغ<select name="status">${options(statusOpts.map(([v, l]) => ({ value: v, label: l })), '', { empty: 'كل الحالات' })}</select></label>
       <label>الأولوية<select name="priority">${options(S.structure.priorities, '', { empty: 'كل الأولويات' })}</select></label>
-      <label>الوقت<select name="hours">${options([{ value: '2', label: 'آخر ساعتين' }, { value: '6', label: 'آخر 6 ساعات' }, { value: '24', label: 'آخر 24 ساعة' }], '6')}</select></label>
+      <label>الوقت<select name="hours">${options([{ value: '2', label: 'آخر ساعتين' }, { value: '6', label: 'آخر 6 ساعات' }, { value: '24', label: 'آخر 24 ساعة' }, { value: '168', label: 'آخر 7 أيام' }, { value: 'batch', label: 'آخر ملف معتمد' }], '6')}</select></label>
     </form>
     ${cfg.enabled ? '' : `<div class="alert info">لم يُضبط مفتاح Google Maps في بيئة الخادم، لذا تُعرض <b>خريطة تخطيطية تجريبية</b> بنفس البيانات والفلاتر. لتفعيل Google Maps راجع <code>docs/GOOGLE_MAPS.md</code> (مفتاح مقيّد بالنطاق وبواجهة Maps JavaScript API، يُحفظ في متغيرات البيئة أو مدير الأسرار فقط).</div>`}
+    <div id="batchNote"></div>
     <div class="map-layout">
       <div class="map-box"><div id="map" class="map" role="region" aria-label="خريطة البلاغات"></div>
         <div class="map-legend">${statusOpts.map(([k, l]) => `<span><img src="${icon(k)}" alt="" width="16" height="16">${l}</span>`).join('')}<span><img src="${centerIcon}" alt="" width="16" height="16">مركز إسعاف</span><span><i class="pz"></i>منطقة ضغط</span></div>
@@ -53,7 +54,10 @@ export async function render(root) {
     } catch (e) { toast(e.message, 'err'); }
   }
   const draw = async () => {
-    const d = await api('/api/map/data' + qs(f));
+    const d = await api('/api/map/data' + qs(f.hours === 'batch' ? { ...f, hours: undefined, batch: 'latest' } : f));
+    const note = root.querySelector('#batchNote');
+    if (note) note.innerHTML = f.hours !== 'batch' ? '' : !d.batch ? '<div class="alert info">لا يوجد ملف معتمد بعد.</div>'
+      : `<div class="alert info">آخر ملف معتمد: <b>${esc(d.batch.filename)}</b> — ${d.batch.added} بلاغ.${d.batch.noLocation ? ` منها <b>${d.batch.noLocation}</b> بلا موقع في الملف فلا تظهر على الخريطة. لإظهارها أضف لملف التصدير عمود «الإحداثيات» (مثل 17.49, 44.13) أو عمودي «خط العرض» و«خط الطول».` : ''}</div>`;
     showSide(root, d);
     if (gm) drawGoogle(gm, d, overlays, root); else drawSchematic(root.querySelector('#map'), d, root);
   };
