@@ -68,7 +68,7 @@ export function defaultSettings(mode) {
       peakFactor: demo ? 1.3 : null,
       alertLevels: demo ? { watch: 0.85, high: 1.0, critical: 1.25 } : { watch: null, high: null, critical: null },
       minConfidenceForAlert: demo ? 0.45 : null,
-      capacityPerTeamPerHour: demo ? 0.35 : null,
+      capacityPerTeamPerHour: demo ? 0.27 : null,
     },
     maintenanceSlaHours: demo ? { high: 24, medium: 72, low: 168 } : { high: null, medium: null, low: null },
     supplySlaHours: demo ? { high: 12, medium: 48, low: 120 } : { high: null, medium: null, low: null },

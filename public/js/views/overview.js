@@ -15,7 +15,7 @@ export async function render(root) {
     root.innerHTML = `
       ${filtersBar({ team: false })}
       ${settingsNotice(d.settingsStatus)}
-      <p class="period-note">الفترة الحالية: <b>${fmtD(d.period.from)} – ${fmtD(d.period.to)}</b> · الفترة المرجعية للمقارنة: <b>${fmtD(d.period.refFrom)} – ${fmtD(d.period.refTo)}</b> (فترة سابقة مساوية في الطول)</p>
+      <p class="period-note">الفترة الحالية: <b>${fmtD(d.period.from)} – ${fmtD(d.period.to)}</b> · ${d.period.refIncomplete ? 'لا مقارنة: البيانات المسجلة لا تغطي فترة سابقة مساوية في الطول' : `الفترة المرجعية للمقارنة: <b>${fmtD(d.period.refFrom)} – ${fmtD(d.period.refTo)}</b> (فترة سابقة مساوية في الطول)`}</p>
       <section class="kpis">
         ${kpi('حجم البلاغات (عبء العمل)', num(T.volume), trendBadge(T.volumeTrend), 'مؤشر عبء عمل — لا يعبّر عن الجودة', 'vol')}
         ${kpi(`الالتزام بالمستهدف — ${stageShort(stage)}`, pct(st.compliance), trendBadge(tr.compliance), st.targetStatus === 'set' ? `${num(st.breaches)} تجاوز من ${num(st.withTarget)}` : 'لم تُحدد المستهدفات')}

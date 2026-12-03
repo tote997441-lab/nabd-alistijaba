@@ -56,7 +56,7 @@ async function sectorView(root, id) {
         <article class="kpi"><span class="kpi-l">جودة الاستجابة (مركب)</span><b class="kpi-v">${num(sm.stats.response.score)}</b><div class="kpi-t">${trendBadge(sm.trends.response.score)}</div><small>مرجعي ${num(sm.trends.response.refScore)}</small></article>
         <article class="kpi"><span class="kpi-l">تجاوزات الاستجابة</span><b class="kpi-v">${num(sm.stats.response.breaches)}</b><small>من ${num(sm.stats.response.withTarget)} بلاغ له مستهدف</small></article>
       </section>
-      <section class="card"><header class="card-h"><h3>اتجاه ${esc(stageLabel(d.series.stage))} ${GRAN[d.series.granularity].adv}</h3><small>اختر «آخر سنة» من الفترة لعرض المنحنى الشهري · يُغيَّر المؤشر من «نوع المؤشر»</small></header>
+      <section class="card"><header class="card-h"><h3>اتجاه ${esc(stageLabel(d.series.stage))} ${GRAN[d.series.granularity].adv}</h3><small>${d.series.granularity === 'month' ? '' : 'اختر «آخر سنة» من الفترة لعرض المنحنى الشهري · '}يُغيَّر المؤشر من «نوع المؤشر»</small></header>
         ${lineChart({ series: [{ label: 'القطاع', cls: 'team', dots: true, points: d.series.sector }, { label: 'متوسط القطاعات الأربعة', cls: 'sector', points: d.series.all }],
           hLines: [{ label: 'متوسط القطاع في الفترة السابقة', cls: 'prev', value: d.series.sectorPrevAvg }], yLabel: stageLabel(d.series.stage) })}
         ${monthlyTable(d.series)}</section>

@@ -21,12 +21,12 @@ function gauss() { let u = 0, v = 0; while (!u) u = R(); while (!v) v = R(); ret
 const MIN = 60000;
 
 const SECTORS = [
-  { id: 'NJ', name: 'نجران', lat: 17.4930, lng: 44.1270, daily: 70, centers: 5, teamsPer: 4, spread: 0.10, distMed: 7 },
-  { id: 'SH', name: 'شرورة', lat: 17.4840, lng: 47.1110, daily: 34, centers: 4, teamsPer: 3, spread: 0.18, distMed: 14 },
-  { id: 'HB', name: 'حبونا', lat: 17.8650, lng: 44.4900, daily: 22, centers: 4, teamsPer: 3, spread: 0.16, distMed: 16 },
-  { id: 'YD', name: 'يدمة', lat: 18.5000, lng: 44.1900, daily: 24, centers: 4, teamsPer: 3, spread: 0.20, distMed: 18 },
+  { id: 'NJ', name: 'نجران', lat: 17.4930, lng: 44.1270, daily: 100, centers: 8, teamsPer: 5, spread: 0.10, distMed: 7 },
+  { id: 'SH', name: 'شرورة', lat: 17.4840, lng: 47.1110, daily: 50, centers: 5, teamsPer: 4, spread: 0.18, distMed: 14 },
+  { id: 'HB', name: 'حبونا', lat: 17.8650, lng: 44.4900, daily: 36, centers: 5, teamsPer: 4, spread: 0.16, distMed: 16 },
+  { id: 'YD', name: 'يدمة', lat: 18.5000, lng: 44.1900, daily: 38, centers: 5, teamsPer: 4, spread: 0.20, distMed: 18 },
 ];
-const LETTERS = ['أ', 'ب', 'ج', 'د'];
+const LETTERS = ['أ', 'ب', 'ج', 'د', 'هـ'];
 // موسمية شهرية تجريبية (0=يناير): صيف أعلى طلبًا
 const MONTH = [0.92, 0.9, 0.95, 1.0, 1.04, 1.1, 1.14, 1.12, 1.03, 0.98, 0.95, 0.94];
 export const DEMO_DAYS = 365;

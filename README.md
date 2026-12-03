@@ -101,3 +101,14 @@ docs/     التوثيق     test/  الاختبارات     templates/  قال�
 | ![](screenshots/08-maintenance.png) | ![](screenshots/09-admin.png) |
 
 <p align="center"><img src="screenshots/10-mobile-myteam.png" width="260"> <img src="screenshots/11-mobile-overview.png" width="260"></p>
+
+### الإضافات الجديدة (100 فرقة، سنة كاملة، منافسة، مستهدفات القطاع)
+| لوحة المنافسة الأسبوعية والشهرية | الترتيب الكامل لكل الفرق |
+|---|---|
+| ![](screenshots/12-01-competition.png) | ![](screenshots/12-02-full-ranking.png) |
+| **المنحنى الشهري لسنة كاملة** | **مستهدفات القطاع (مشرف القطاع)** |
+| ![](screenshots/12-04-monthly-curve.png) | ![](screenshots/12-06-supervisor-targets.png) |
+| **إدارة مستهدفات القطاعات (مدير القطاعات)** | **القطاع خلال سنة** |
+| ![](screenshots/12-05-manager-sector-targets.png) | ![](screenshots/12-03-sector-year.png) |
+
+<p align="center"><img src="screenshots/12-07-mobile-my-position.png" width="260"><br><small>موقع فرقتي في المنافسة على الجوال</small></p>

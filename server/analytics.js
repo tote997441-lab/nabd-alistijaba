@@ -49,8 +49,22 @@ export function summarize(cur, ref, settings, corr, stageKeys = STAGES.map(s => 
   };
 }
 
+// أقدم بلاغ مسجل (مخزن مؤقتًا بحسب حجم المجموعة): إن بدأت الفترة المرجعية قبل بداية البيانات
+// فالمقارنة غير ممكنة، فتُفرّغ الفترة المرجعية لتظهر «لا مقارنة» بدل نسب مضللة من بيانات جزئية.
+let EARLIEST = { n: -1, t: null };
+function earliestIncident() {
+  const inc = store.data.incidents;
+  if (EARLIEST.n !== inc.length) {
+    let t = Infinity; for (const i of inc) { const x = Date.parse(i.times?.received_at); if (x < t) t = x; }
+    EARLIEST = { n: inc.length, t: Number.isFinite(t) ? t : null };
+  }
+  return EARLIEST.t;
+}
+
 export function parseFilters(q) {
   const p = periodRange(q);
+  const first = earliestIncident();
+  if (first == null || p.refFrom.getTime() < first - 86400000) { p.refFrom = new Date(p.refTo); p.refIncomplete = true; }
   return { ...p, shift: q.shift || '', sectorId: q.sectorId || '', centerId: q.centerId || '', teamId: q.teamId || '', type: q.type || '', priority: q.priority || '', stage: STAGES.some(s => s.key === q.stage) ? q.stage : 'response' };
 }
 
@@ -69,7 +83,7 @@ export function overview(q, viewer) {
   const total = summarize(curAll, refAll, settings, corr, [F.stage]);
   const rankings = teamRankings(curAll, refAll, settings, corr, F, viewer);
   return {
-    period: { from: F.from, to: F.to, refFrom: F.refFrom, refTo: F.refTo }, filters: F,
+    period: { from: F.from, to: F.to, refFrom: F.refFrom, refTo: F.refTo, refIncomplete: !!F.refIncomplete }, filters: F,
     sectors, total, rankings, settingsStatus: settings.approvalStatus,
   };
 }
