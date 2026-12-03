@@ -668,7 +668,8 @@ r('GET', '/api/notifications', ({ user }) => {
   const list = store.data.notifications.filter(n => n.userId === user.id);
   let ch = false; for (const n of list) if (!n.deliveredAt) { n.deliveredAt = nowIso(); ch = true; }
   if (ch) store.save();
-  return { unread: list.filter(n => !n.readAt).length, items: list.slice(-50).reverse() };
+  // ختم البيانات: يتغيّر عند اعتماد دفعة جديدة أو وصول بلاغات، فتحدّث الواجهات المفتوحة نفسها
+  return { unread: list.filter(n => !n.readAt).length, items: list.slice(-50).reverse(), dataStamp: dataStamp() };
 });
 r('POST', '/api/notifications/read', ({ user, body }) => {
   for (const n of store.data.notifications) if (n.userId === user.id && !n.readAt && (!body.id || n.id === body.id)) n.readAt = nowIso();
@@ -730,6 +731,11 @@ r('POST', '/api/import/:id/approve', ({ user, params, ip }) => {
   store.audit(user, 'import.approve', b.id, { added }, ip);
   return { ok: true, added };
 });
+function dataStamp() {
+  let last = '';
+  for (const b of store.data.importBatches) if (b.status === 'approved' && b.approvedAt > last) last = b.approvedAt;
+  return `${store.data.incidents.length}:${last}`;
+}
 function noteCodeMap() { return new Map((store.settings.noteCodes || []).map(c => [c.code, c])); }
 r('POST', '/api/import/:id/reject', ({ user, params, ip }) => {
   need(user, 'data.import');

@@ -100,7 +100,8 @@ function shell() {
 
 export function setTitle(t) { $('#pageTitle').textContent = t; document.title = `${t} — نبض الاستجابة`; }
 
-async function route() {
+async function route({ keepFocus = false } = {}) {
+  S._viewDirty = false; $('#dataBar')?.remove();
   const raw = location.hash.replace(/^#\/?/, '');
   if (!raw && S.me && !S._landed) { S._landed = true; const d = defaultRoute(); if (d !== '#/') { location.hash = d; return; } }
   S._landed = true;
@@ -119,7 +120,7 @@ async function route() {
   } catch (e) {
     v.innerHTML = `<div class="error-box"><b>تعذر عرض الصفحة</b><p>${esc(e.message)}</p></div>`;
   }
-  v.focus({ preventScroll: true });
+  if (!keepFocus) v.focus({ preventScroll: true });
 }
 
 // ===== شريط المرشحات المشترك =====
@@ -166,6 +167,35 @@ export const filterQuery = (extra = {}) => {
   return { days: f.from ? undefined : f.days, from: f.from, to: f.to, shift: f.shift, sectorId: f.sectorId, centerId: f.centerId, teamId: f.teamId, stage: f.stage, ...extra };
 };
 
+// ===== التحديث التلقائي عند اعتماد بيانات جديدة =====
+// الشاشة المفتوحة تُعاد بالأرقام الجديدة دون أن يحدّثها المستخدم، إلا إذا كان يكتب في نموذج أو نافذة مفتوحة.
+const NO_AUTO = new Set(['import', 'admin', 'maintenance', 'supply']);
+function viewBusy() {
+  const name = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0];
+  const a = document.activeElement;
+  const typing = a && a.matches?.('input, textarea, select') && !a.closest('#filters');
+  return NO_AUTO.has(name) || S._viewDirty || typing || !!document.querySelector('.modal-wrap');
+}
+async function refreshView() {
+  const y = scrollY;
+  [S.structure, S.settings] = await Promise.all([api('/api/structure'), api('/api/settings')]);
+  await route({ keepFocus: true });
+  scrollTo(0, y);
+}
+function dataChanged() {
+  if (viewBusy()) {
+    let bar = $('#dataBar');
+    if (!bar) {
+      bar = document.createElement('div'); bar.id = 'dataBar'; bar.className = 'data-bar'; bar.setAttribute('role', 'status');
+      bar.innerHTML = '<span>اعتُمدت بيانات جديدة.</span><button class="btn sm primary" type="button">تحديث الشاشة</button>';
+      bar.querySelector('button').onclick = async () => { bar.remove(); S._viewDirty = false; await refreshView(); };
+      document.body.appendChild(bar);
+    }
+    return;
+  }
+  refreshView().then(() => toast('تم تحديث البيانات تلقائيًا بعد اعتماد ملف جديد.')).catch(() => {});
+}
+
 // ===== الإشعارات الداخلية (قناة التطبيق فقط) =====
 async function pollNotifs() {
   try {
@@ -173,6 +203,8 @@ async function pollNotifs() {
     const b = $('#bellN'); if (!b) return;
     b.hidden = !n.unread; b.textContent = n.unread > 9 ? '9+' : n.unread;
     S._notifs = n.items;
+    if (n.dataStamp && S._dataStamp && n.dataStamp !== S._dataStamp) dataChanged();
+    if (n.dataStamp) S._dataStamp = n.dataStamp;
   } catch { /* تجاهل */ }
 }
 function toggleNotifs() {
@@ -248,10 +280,14 @@ async function boot() {
   [S.structure, S.settings] = await Promise.all([api('/api/structure'), api('/api/settings')]);
   S._landed = false;
   shell();
-  window.onhashchange = route;
+  window.onhashchange = () => route();
+  // أي كتابة داخل الشاشة (خارج المرشحات) تمنع إعادة رسمها تلقائيًا حتى لا يضيع ما كُتب
+  $('#view').addEventListener('input', e => { if (!e.target.closest('#filters')) S._viewDirty = true; });
   await route();
   pollNotifs();
-  clearInterval(pollTimer); pollTimer = setInterval(pollNotifs, 30000);
+  clearInterval(pollTimer); pollTimer = setInterval(pollNotifs, 15000);
+  // عند فتح التطبيق المثبّت أو العودة إليه: فحص فوري للبيانات الجديدة
+  document.onvisibilitychange = () => { if (document.visibilityState === 'visible' && S.me) pollNotifs(); };
 }
 
 window.addEventListener('nabd:unauth', e => { clearInterval(pollTimer); S.me = null; loginView(e.detail?.expired ? e.detail.error : ''); });
