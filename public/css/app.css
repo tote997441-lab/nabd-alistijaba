@@ -66,24 +66,16 @@ fieldset { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12p
 .trend.flat, .trend.vol, .trend.na { background: var(--neutral-soft); color: var(--neutral); }
 
 /* التخطيط */
-.layout { display: grid; grid-template-columns: 260px 1fr; min-height: 100vh; }
-.sidebar { background: var(--surface); border-inline-start: 1px solid var(--border); display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
 .brand { display: flex; gap: 10px; align-items: center; padding: 18px 16px; border-bottom: 1px solid var(--border); }
 .brand b { display: block; font-size: 1.1rem; } .brand small { color: var(--muted); font-size: .78rem; }
 .brand.big b { font-size: 1.5rem; }
 .pulse { width: 34px; height: 34px; border-radius: 10px; background: var(--primary) url("/favicon.svg") center/cover; flex: none; box-shadow: 0 0 0 0 rgba(11,114,133,.5); animation: pulse 2.4s infinite; }
 @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(11,114,133,.45); } 70% { box-shadow: 0 0 0 10px rgba(11,114,133,0); } 100% { box-shadow: 0 0 0 0 rgba(11,114,133,0); } }
 @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
-.sidebar nav { display: flex; flex-direction: column; padding: 10px; gap: 2px; flex: 1; }
-.sidebar nav a { display: flex; gap: 10px; align-items: center; padding: 9px 12px; border-radius: 8px; color: var(--text); font-size: .93rem; }
-.sidebar nav a:hover { background: var(--surface-2); text-decoration: none; } .sidebar nav a.active { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
 .ni { width: 20px; text-align: center; opacity: .8; }
 .side-foot { padding: 14px 16px; border-top: 1px solid var(--border); display: grid; gap: 10px; }
 .who b { display: block; font-size: .9rem; } .who small { display: block; color: var(--muted); }
 .main { min-width: 0; display: flex; flex-direction: column; }
-.topbar { display: flex; align-items: center; gap: 12px; padding: 12px 24px; background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 20; }
-.demo-banner + .layout .topbar, .demo-banner + .layout .sidebar { top: 34px; } .demo-banner + .layout .sidebar { height: calc(100vh - 34px); }
-.topbar h1 { font-size: 1.15rem; flex: 1; } .top-actions { display: flex; gap: 8px; align-items: center; }
 .menu { display: none; }
 .dot-n { position: absolute; top: 0; left: 0; background: var(--bad); color: #fff; font-size: .65rem; border-radius: 999px; padding: 0 5px; min-width: 16px; }
 #view { padding: 20px 24px 40px; outline: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; }
@@ -236,9 +228,6 @@ details summary { cursor: pointer; color: var(--primary); font-size: .86rem; }
 /* متجاوب: تابلت وجوال */
 @media (max-width: 1200px) { .sector-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fc-grid { grid-template-columns: 1fr; } }
 @media (max-width: 1000px) {
-  .layout { grid-template-columns: 1fr; }
-  .sidebar { position: fixed; inset-block: 0; inset-inline-start: 0; width: 280px; z-index: 50; transform: translateX(100%); visibility: hidden; transition: transform .2s, visibility .2s; box-shadow: -10px 0 30px rgba(0,0,0,.15); height: 100vh !important; top: 0 !important; }
-  .sidebar.open { transform: none; visibility: visible; } .menu { display: inline-block; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grid-2, .grid-2-1, .map-layout { grid-template-columns: 1fr; }
   .fc-head { grid-template-columns: repeat(2, minmax(0, 1fr)); } .map { height: 420px; }
 }
@@ -325,3 +314,41 @@ tr.muted td { opacity: .65; }
 .data-bar { position: fixed; inset-inline: 16px; bottom: 16px; z-index: 60; display: flex; gap: 12px; align-items: center; justify-content: space-between; max-width: 520px; margin-inline: auto; padding: 10px 14px; border-radius: 12px; background: var(--card, #fff); border: 1px solid var(--border); box-shadow: 0 6px 24px rgba(0,0,0,.15); }
 .warn-t { color: var(--warn, #b35c00); font-size: .85em; }
 .app-link .row-flex { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; } .app-link code { padding: 6px 10px; border-radius: 8px; background: var(--muted-bg, rgba(0,0,0,.05)); word-break: break-all; }
+
+/* ===== الترويسة الثابتة أعلى كل الصفحات: اسم الموقع + القائمة الرئيسية ===== */
+.site-header { position: sticky; top: 0; z-index: 25; background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: 0 1px 6px rgba(0,0,0,.05); }
+.demo-banner + .site-header { top: 34px; }
+.hdr-row { display: flex; align-items: center; gap: 12px; padding: 8px 20px; }
+.site-header .brand { padding: 0; border: 0; color: var(--text); text-decoration: none; }
+.site-header .brand:hover { text-decoration: none; }
+.hdr-actions { margin-inline-start: auto; display: flex; align-items: center; gap: 10px; }
+.hdr-actions .who { text-align: start; line-height: 1.25; }
+.hdr-actions .install-app { width: auto; margin: 0; }
+.main-nav { display: flex; flex-wrap: wrap; gap: 2px 4px; padding: 0 14px 8px; }
+.main-nav a { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; padding: 7px 12px; border-radius: 8px; color: var(--text); font-size: .9rem; }
+.main-nav a:hover { background: var(--surface-2); text-decoration: none; }
+.main-nav a.active { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+.main-nav .ni { opacity: .8; }
+.main { min-width: 0; display: flex; flex-direction: column; min-height: calc(100vh - 110px); }
+.page-head { padding: 16px 24px 0; } .page-head h1 { font-size: 1.25rem; margin: 0; }
+.page-foot { padding: 4px 24px 32px; display: flex; justify-content: flex-start; }
+.page-foot .btn { min-width: 140px; }
+.page-foot .btn:disabled { opacity: .45; cursor: default; }
+.menu { display: none; }
+.notif-panel { top: 120px; }
+@media (max-width: 1000px) {
+  .menu { display: inline-block; }
+  .hdr-actions .who, .hdr-actions .tag.demo { display: none; }
+  .main-nav { display: none; flex-direction: column; padding: 4px 12px 12px; max-height: 70vh; overflow-y: auto; border-top: 1px solid var(--border); }
+  .main-nav.open { display: flex; }
+  .main-nav a { padding: 10px 12px; }
+  .notif-panel { top: 70px; }
+}
+@media (max-width: 640px) {
+  .hdr-row { padding: 8px 12px; gap: 8px; } .site-header .brand small { display: none; }
+  .hdr-actions .install-app { display: none; }
+  .demo-banner + .site-header { top: 0; }
+  .page-head { padding: 12px 16px 0; } .page-foot { padding: 4px 16px 24px; }
+  .page-foot .btn { width: 100%; }
+}
+@media print { .site-header, .page-foot { display: none !important; } }

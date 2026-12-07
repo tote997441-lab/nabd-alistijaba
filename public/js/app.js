@@ -68,37 +68,52 @@ function shell() {
   const demo = S.meta.isDemo;
   app.innerHTML = `
   ${demo ? `<div class="demo-banner" role="note"><b>وضع العرض التجريبي</b> — جميع الأرقام والبلاغات والمواقع والأسماء مُختلقة لأغراض العرض فقط، والمستهدفات قيم توضيحية غير معتمدة. لا تُعرض أي بيانات تشغيلية حقيقية.</div>` : ''}
-  <div class="layout">
-    <aside class="sidebar" id="sidebar">
-      <div class="brand"><span class="pulse" aria-hidden="true"></span><div><b>نبض الاستجابة</b><small>لوحة التشغيل الإسعافي</small></div></div>
-      <nav>${navItems().map(n => `<a href="${n.href}" data-nav><span class="ni">${n.icon}</span>${esc(n.label)}</a>`).join('')}</nav>
-      <div class="side-foot">
-        <div class="who"><b>${esc(S.me.displayName)}</b><small>${esc(S.me.roleLabel)}</small><small>${esc(S.me.scopeLabel)}</small></div>
+  <header class="site-header" id="top">
+    <div class="hdr-row">
+      <button class="icon-btn menu" id="menuBtn" aria-label="القائمة الرئيسية" aria-controls="mainNav" aria-expanded="false">☰</button>
+      <a class="brand" href="${defaultRoute()}" aria-label="نبض الاستجابة — الصفحة الرئيسية"><span class="pulse" aria-hidden="true"></span><div><b>نبض الاستجابة</b><small>لوحة التشغيل الإسعافي</small></div></a>
+      <div class="hdr-actions">
+        ${demo ? '<span class="tag demo">تجريبي</span>' : ''}
         ${installBtn()}
+        <button class="icon-btn bell" id="bell" aria-label="الإشعارات">🔔<span class="dot-n" id="bellN" hidden></span></button>
+        <div class="who" title="${esc(S.me.scopeLabel)}"><b>${esc(S.me.displayName)}</b><small>${esc(S.me.roleLabel)}</small></div>
         <button class="btn ghost sm" id="logout">تسجيل الخروج</button>
       </div>
-    </aside>
-    <div class="main">
-      <header class="topbar">
-        <button class="icon-btn menu" id="menuBtn" aria-label="القائمة">☰</button>
-        <h1 id="pageTitle">…</h1>
-        <div class="top-actions">
-          ${demo ? '<span class="tag demo">تجريبي</span>' : ''}
-          <button class="icon-btn bell" id="bell" aria-label="الإشعارات">🔔<span class="dot-n" id="bellN" hidden></span></button>
-        </div>
-      </header>
-      <div id="notifPanel" class="notif-panel" hidden></div>
-      <main id="view" tabindex="-1"></main>
     </div>
+    <nav class="main-nav" id="mainNav" aria-label="القائمة الرئيسية">${navItems().map(n => `<a href="${n.href}" data-nav><span class="ni" aria-hidden="true">${n.icon}</span>${esc(n.label)}</a>`).join('')}</nav>
+  </header>
+  <div id="notifPanel" class="notif-panel" hidden></div>
+  <div class="main">
+    <div class="page-head"><h1 id="pageTitle">…</h1></div>
+    <main id="view" tabindex="-1"></main>
+    <div class="page-foot no-print"><button type="button" class="btn" id="backBtn">→ العودة</button></div>
   </div>`;
   bindInstall(app);
   $('#logout').onclick = async () => { await api('/api/auth/logout', { method: 'POST' }).catch(() => {}); location.hash = ''; location.reload(); };
-  $('#menuBtn').onclick = () => $('#sidebar').classList.toggle('open');
+  $('#menuBtn').onclick = () => { const n = $('#mainNav'); const o = n.classList.toggle('open'); $('#menuBtn').setAttribute('aria-expanded', o); };
+  $('#backBtn').onclick = goBack;
   $('#bell').onclick = toggleNotifs;
-  $$('[data-nav]').forEach(a => a.addEventListener('click', () => $('#sidebar').classList.remove('open')));
+  $$('[data-nav]').forEach(a => a.addEventListener('click', () => { $('#mainNav').classList.remove('open'); $('#menuBtn').setAttribute('aria-expanded', 'false'); }));
 }
 
 export function setTitle(t) { $('#pageTitle').textContent = t; document.title = `${t} — نبض الاستجابة`; }
+
+// ===== زر العودة أسفل كل صفحة =====
+// يعود إلى الصفحة السابقة داخل التطبيق؛ وإن لم توجد يعود إلى الصفحة الرئيسية للدور.
+const navHist = [];
+function trackNav() {
+  const h = location.hash || '#/';
+  if (navHist.length > 1 && navHist[navHist.length - 2] === h) navHist.pop();
+  else if (navHist[navHist.length - 1] !== h) navHist.push(h);
+  const b = $('#backBtn'); if (!b) return;
+  const home = (location.hash || '#/') === defaultRoute();
+  b.disabled = navHist.length < 2 && home;
+  b.textContent = navHist.length < 2 && !home ? '→ العودة إلى الرئيسية' : '→ العودة';
+}
+function goBack() {
+  if (navHist.length > 1) history.back();
+  else location.hash = defaultRoute();
+}
 
 async function route({ keepFocus = false } = {}) {
   S._viewDirty = false; $('#dataBar')?.remove();
@@ -109,7 +124,8 @@ async function route({ keepFocus = false } = {}) {
   const parts = path.split('/').filter(Boolean);
   const name = parts[0] || '';
   const params = Object.fromEntries(new URLSearchParams(query || ''));
-  $$('[data-nav]').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/' + name));
+  $$('[data-nav]').forEach(a => { const on = a.getAttribute('href') === '#/' + name; a.classList.toggle('active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  trackNav();
   const loader = views[name];
   const v = $('#view');
   if (!loader) { v.innerHTML = '<div class="empty">الصفحة غير موجودة</div>'; return; }
@@ -224,6 +240,7 @@ function loginView(msg = '') {
   const m = S.meta;
   $('#app').innerHTML = `
   ${m.isDemo ? `<div class="demo-banner"><b>وضع العرض التجريبي</b> — حسابات وبيانات مُختلقة بالكامل لأغراض العرض.</div>` : ''}
+  <header class="site-header"><div class="hdr-row"><span class="brand"><span class="pulse" aria-hidden="true"></span><div><b>نبض الاستجابة</b><small>لوحة التشغيل الإسعافي</small></div></span></div></header>
   <div class="login-wrap">
     <section class="login-card">
       <div class="brand big"><span class="pulse"></span><div><b>نبض الاستجابة</b><small>إدارة مؤشرات التشغيل الإسعافي والفرق والطلبات</small></div></div>
