@@ -137,18 +137,29 @@ test('رفع البيانات: معاينة ثم اعتماد يضيف البل�
 
 test('التنبيهات: الاطلاع والإجراء يُسجّلان، والتحكم العملياتي يرى القطاعات الأربعة', async () => {
   const o = await session('demo.ops');
-  // دورة التنبيه الأولى تعمل بعد ثانيتين من بدء الخادم
-  let al; for (let i = 0; i < 40; i++) { al = await o('/api/alerts'); if (new Set(al.body.items.map(a => a.sectorId)).size >= 2) break; await new Promise(r => setTimeout(r, 250)); }
-  assert.ok(new Set(al.body.items.map(a => a.sectorId)).size >= 2);
+  const all = (await o('/api/alerts')).body.items;
+  // بيانات العرض تضمن تنبيهات تاريخية في أكثر من قطاع أيًّا كان وقت التشغيل
+  assert.ok(all.length > 0 && new Set(all.map(a => a.sectorId)).size >= 2);
+  // كل مشرف يرى قطاعه فقط، ومجموع ما يراه المشرفون الأربعة = ما يراه التحكم العملياتي
+  const sups = { NJ: 'demo.supervisor', SH: 'demo.supervisor.sh', HB: 'demo.supervisor.hb', YD: 'demo.supervisor.yd' };
+  const seen = new Set();
+  for (const [sec, u] of Object.entries(sups)) {
+    const items = (await (await session(u))('/api/alerts')).body.items;
+    assert.ok(items.every(a => a.sectorId === sec), `${u} يرى قطاعات أخرى`);
+    items.forEach(a => seen.add(a.id));
+  }
+  // قد تضيف دورة التنبيه الحية تنبيهًا أثناء الاختبار، لذا نتحقق أن كل ما رآه التحكم سابقًا ضمن ما يراه المشرفون
+  assert.ok(all.every(a => seen.has(a.id)));
   const s = await session('demo.supervisor');
   const mine = (await s('/api/alerts')).body.items;
-  assert.ok(mine.every(a => a.sectorId === 'NJ'));
   if (mine.length) {
-    const a = mine[0];
-    const v = await s(`/api/alerts/${a.id}/view`, 'POST');
+    const v = await s(`/api/alerts/${mine[0].id}/view`, 'POST');
     assert.ok(v.body.me.viewedAt);
   }
-  assert.equal((await s(`/api/alerts/${al.body.items[0].id}/escalate`, 'POST', { text: 'x' })).status, 403);
+  const other = all.find(a => a.sectorId !== 'NJ');
+  assert.ok(other);
+  assert.equal((await s(`/api/alerts/${other.id}/view`, 'POST')).status, 403);
+  assert.equal((await s(`/api/alerts/${other.id}/escalate`, 'POST', { text: 'x' })).status, 403);
 });
 
 test('المنافسة: ترتيب كامل لأكثر من 50 فرقة، موقع فرقتي، وبلا بيانات مرضى', async () => {

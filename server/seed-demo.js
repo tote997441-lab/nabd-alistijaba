@@ -259,12 +259,29 @@ export function seedDemo() {
   const byS = {};
   for (const inc of d.incidents) (byS[inc.sectorId] ||= []).push(new Date(inc.times.received_at).getTime());
   let al = 0;
-  for (let back = 7; back >= 1; back--) {
-    const at = new Date(now - back * 86400000); at.setHours(14, 0, 0, 0);
-    for (const s of SECTORS) {
-      const active = d.teams.filter(t => t.sectorId === s.id).length - 1;
-      const f = forecastSector({ sectorId: s.id, incidentTimes: byS[s.id], activeTeams: active, settings, now: at.getTime() });
-      if (f.status !== 'ok' || !['watch', 'high', 'critical'].includes(f.level) || !f.peak) continue;
+  const ALERTING = ['watch', 'high', 'critical'];
+  const fcAt = (s, t) => forecastSector({ sectorId: s.id, incidentTimes: byS[s.id], activeTeams: d.teams.filter(x => x.sectorId === s.id).length - 1, settings, now: t });
+  // لكل يوم: الساعة 14:00، ولأي قطاع لم ينتج تنبيهًا خلال الأسبوع نبحث في ساعات أخرى حتى لا يتوقف المثال على وقت تشغيل العرض
+  const plan = [];
+  for (const s of SECTORS) {
+    const mine = [];
+    for (let back = 7; back >= 1; back--) {
+      const at = new Date(now - back * 86400000); at.setHours(14, 0, 0, 0);
+      const f = fcAt(s, at.getTime());
+      if (f.status === 'ok' && f.peak && ALERTING.includes(f.level)) mine.push({ s, at, f });
+    }
+    if (!mine.length) {
+      search: for (let back = 7; back >= 1; back--) for (const h of [10, 12, 16, 18, 20, 22, 8]) {
+        const at = new Date(now - back * 86400000); at.setHours(h, 0, 0, 0);
+        const f = fcAt(s, at.getTime());
+        if (f.status === 'ok' && f.peak && ALERTING.includes(f.level)) { mine.push({ s, at, f }); break search; }
+      }
+    }
+    plan.push(...mine);
+  }
+  plan.sort((a, b) => a.at - b.at || SECTORS.indexOf(a.s) - SECTORS.indexOf(b.s));
+  {
+    for (const { s, at, f } of plan) {
       const ps = new Date(f.peak.start).getTime(), pe = new Date(f.peak.end).getTime();
       const actual = byS[s.id].filter(t => t >= ps && t < pe).length;
       const recips = d.users.filter(u => (u.role === 'sector_supervisor' && u.sectorId === s.id) || u.role === 'operations_control').map(u => u.id);
