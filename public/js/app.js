@@ -89,7 +89,12 @@ function shell() {
     <div class="page-foot no-print"><button type="button" class="btn" id="backBtn">→ العودة</button></div>
   </div>`;
   bindInstall(app);
-  $('#logout').onclick = async () => { await api('/api/auth/logout', { method: 'POST' }).catch(() => {}); location.hash = ''; location.reload(); };
+  $('#logout').onclick = async () => {
+    await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    // في العرض التجريبي البيانات في ذاكرة الصفحة: الخروج دون إعادة تحميل يبقي ما رُفع لتجربته بحساب آخر
+    if (globalThis.__NABD_BROWSER_DEMO__) { clearInterval(pollTimer); window.onhashchange = null; S.me = null; history.replaceState(null, '', location.pathname + location.search); return loginView(); }
+    location.hash = ''; location.reload();
+  };
   $('#menuBtn').onclick = () => { const n = $('#mainNav'); const o = n.classList.toggle('open'); $('#menuBtn').setAttribute('aria-expanded', o); };
   $('#backBtn').onclick = goBack;
   $('#bell').onclick = toggleNotifs;
@@ -116,6 +121,7 @@ function goBack() {
 }
 
 async function route({ keepFocus = false } = {}) {
+  if (!S.me || !$('#view')) return; // شاشة الدخول ظاهرة
   S._viewDirty = false; $('#dataBar')?.remove();
   const raw = location.hash.replace(/^#\/?/, '');
   if (!raw && S.me && !S._landed) { S._landed = true; const d = defaultRoute(); if (d !== '#/') { location.hash = d; return; } }

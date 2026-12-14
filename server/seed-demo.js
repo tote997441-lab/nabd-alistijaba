@@ -298,6 +298,12 @@ export function seedDemo() {
     }
   }
   d.meta.seq.ALR = al;
+
+  // ===== إشعار ترحيبي (مثال) لكل حساب: يوضح ما يصل عبر الجرس =====
+  let nt = d.meta.seq.NTF || 0;
+  for (const u of d.users) d.notifications.push({ id: `NTF-${String(++nt).padStart(5, '0')}`, demo: true, userId: u.id, kind: 'welcome', at: new Date(now - 3600000).toISOString(), readAt: null, deliveredAt: null,
+    title: 'هنا تصلك الإشعارات (مثال تجريبي)', body: 'اعتماد ملف بيانات لنطاقك، تنبيهات الذروة، ملاحظات التأخير والردود، التكليفات وطلبات الصيانة والتموين. رافع الملف لا يصله إشعار عن ملفه.', link: '' });
+  d.meta.seq.NTF = nt;
 }
 
 

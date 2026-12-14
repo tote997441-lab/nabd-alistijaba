@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 const [, , toolsDir, outDir] = process.argv;
-if (!toolsDir || !outDir) { console.error('usage: node web/build.mjs <dir with esbuild+buffer in node_modules> <outDir>'); process.exit(1); }
+if (!toolsDir || !outDir) { console.error('usage: node web/build.mjs <dir with esbuild+buffer+fflate in node_modules> <outDir>'); process.exit(1); }
 const require = createRequire(path.resolve(toolsDir, 'package.json'));
 const esbuild = require('esbuild');
 const here = path.dirname(new URL(import.meta.url).pathname), root = path.resolve(here, '..');
@@ -13,7 +13,7 @@ const res = await esbuild.build({
   entryPoints: [path.join(here, 'browser-entry.js')], bundle: true, format: 'esm', platform: 'browser', target: 'es2022',
   write: false, minify: true, legalComments: 'none', charset: 'utf8',
   inject: [path.join(here, 'shims/globals.js')], nodePaths: [path.resolve(toolsDir, 'node_modules')],
-  plugins: [{ name: 'node-shims', setup(b) { b.onResolve({ filter: /pg-persistence\.js$/ }, () => ({ path: path.join(here, 'shims/pg-persistence.js') })); b.onResolve({ filter: /^node:/ }, a => ({ path: path.join(here, 'shims', shims[a.path] + '.js') })); } }],
+  plugins: [{ name: 'node-shims', setup(b) { b.onResolve({ filter: /pg-persistence\.js$/ }, () => ({ path: path.join(here, 'shims/pg-persistence.js') })); b.onResolve({ filter: /^nabd:embedded$/ }, () => ({ path: 'embedded', namespace: 'nabd' })); b.onLoad({ filter: /.*/, namespace: 'nabd' }, () => ({ contents: `export default ${JSON.stringify({ 'nabd-import-template.xlsx': fs.readFileSync(path.join(root, 'templates/nabd-import-template.xlsx')).toString('base64') })};`, loader: 'js' })); b.onResolve({ filter: /^node:/ }, a => ({ path: path.join(here, 'shims', shims[a.path] + '.js') })); } }],
 });
 const icon = 'data:image/svg+xml;base64,' + fs.readFileSync(path.join(root, 'public/favicon.svg')).toString('base64');
 const js = res.outputFiles[0].text.replace(/<\/script/gi, '<\\/script').replaceAll('/favicon.svg', icon);
