@@ -274,7 +274,8 @@ function loginView(msg = '') {
 let installEvt = null;
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const canInstall = () => !globalThis.__NABD_BROWSER_DEMO__ && !standalone() && !!(installEvt || isIOS());
+// في العرض التجريبي لا يوجد عامل خدمة، لكن iPhone يثبّت عبر «إضافة إلى الشاشة الرئيسية» فيظهر الزر مع الإرشاد
+const canInstall = () => !standalone() && !!(installEvt || isIOS());
 function installBtn() { return `<button type="button" class="btn sm install-app" data-install ${canInstall() ? '' : 'hidden'}>⬇ تثبيت التطبيق</button>`; }
 function bindInstall(root) {
   $$('[data-install]', root).forEach(b => b.addEventListener('click', async () => {

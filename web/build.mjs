@@ -17,10 +17,18 @@ const res = await esbuild.build({
 });
 const icon = 'data:image/svg+xml;base64,' + fs.readFileSync(path.join(root, 'public/favicon.svg')).toString('base64');
 const js = res.outputFiles[0].text.replace(/<\/script/gi, '<\\/script').replaceAll('/favicon.svg', icon);
+// أيقونة الشاشة الرئيسية في iPhone مضمّنة في الملف نفسه (يعمل على GitHub Pages وفي أي نسخة ملف واحد)
+const touchIcon = 'data:image/png;base64,' + fs.readFileSync(path.join(root, 'public/icons/apple-touch-icon.png')).toString('base64');
 const css = fs.readFileSync(path.join(root, 'public/css/app.css'), 'utf8').replaceAll('/favicon.svg', icon);
 const html = `<title>نبض الاستجابة</title>
 <meta name="description" content="نسخة عرض تفاعلية ببيانات تجريبية لتطبيق إدارة مؤشرات التشغيل الإسعافي">
 <link rel="icon" href="${icon}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="${touchIcon}">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="نبض">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#0b7285">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
 <style>${css}</style>
 <script>document.documentElement.lang='ar';document.documentElement.dir='rtl';</script>
