@@ -35,7 +35,7 @@ export async function render(root) {
       <section class="card"><header class="card-h"><h3>سجل الدفعات</h3></header>
         ${batches.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>الدفعة</th><th>الملف / المصدر</th><th>رفعها</th><th>الوقت</th><th>نتيجة التحقق</th><th>الحالة</th><th>الاعتماد</th><th>تعديلات لاحقة</th></tr></thead><tbody>
           ${batches.map(b => `<tr><td>${esc(b.id)}${b.demo ? ' <span class="tag demo">مثال</span>' : ''}</td><td>${esc(b.filename)}<small class="block muted">${esc(b.source)}</small></td><td>${esc(b.uploadedByName)}</td><td>${fmtDT(b.uploadedAt)}</td>
-            <td><small>إجمالي ${num(b.summary.total)} · صالح ${num(b.summary.valid)} · أخطاء ${num(b.summary.errors)} · تحذيرات ${num(b.summary.warnings)} · مكرر ${num(b.summary.duplicates)}</small></td>
+            <td><small>إجمالي ${num(b.summary.total)} · صالح ${num(b.summary.valid)} · أخطاء ${num(b.summary.errors)} · تحذيرات ${num(b.summary.warnings)} · مكرر ${num(b.summary.duplicates)}${b.summary.skipped ? ` · متخطى ${num(b.summary.skipped)}` : ''}</small></td>
             <td>${badge({ pending: 'بانتظار الاعتماد', approved: 'معتمدة', rejected: 'مرفوضة' }[b.status], { pending: 'warn', approved: 'ok', rejected: 'danger' }[b.status])}</td>
             <td>${b.approvedAt ? `${esc(b.approvedByName || '')}<small class="block muted">${fmtDT(b.approvedAt)}${b.addedCount != null ? ` · أضيف ${b.addedCount}` : ''}</small>` : b.status === 'pending' ? `<button class="btn sm primary" data-ap="${b.id}">اعتماد</button> <button class="btn sm ghost" data-rj="${b.id}">رفض</button>` : '—'}</td>
             <td>${b.modifications?.length ? `${b.modifications.length} تصحيح` : '—'}</td></tr>`).join('')}</tbody></table></div>` : emptyState('لا توجد دفعات')}
@@ -66,12 +66,13 @@ function previewHtml(p) {
     : ['incident_ref', 'sector_code', 'center_code', 'team_code', 'type', 'priority', 'received_at', 'on_scene_at', 'available_at'];
   return `<section class="card"><header class="card-h"><h3>معاينة الدفعة ${esc(p.batchId)} قبل الاعتماد</h3>
       ${s.valid ? `<div><button class="btn primary sm" data-ap="${p.batchId}">اعتماد ${num(s.valid)} صف صالح</button> <button class="btn ghost sm" data-rj="${p.batchId}">رفض</button></div>` : ''}</header>
-    <div class="mini-kpis"><div><span>إجمالي</span><b>${num(s.total)}</b></div><div><span>صالح</span><b>${num(s.valid)}</b></div><div class="${s.errors ? 'attn' : ''}"><span>أخطاء</span><b>${num(s.errors)}</b></div><div><span>تحذيرات</span><b>${num(s.warnings)}</b></div><div><span>مكرر</span><b>${num(s.duplicates)}</b></div></div>
+    <div class="mini-kpis"><div><span>إجمالي</span><b>${num(s.total)}</b></div><div><span>صالح</span><b>${num(s.valid)}</b></div><div class="${s.errors ? 'attn' : ''}"><span>أخطاء</span><b>${num(s.errors)}</b></div><div><span>تحذيرات</span><b>${num(s.warnings)}</b></div><div><span>مكرر</span><b>${num(s.duplicates)}</b></div>${s.skipped ? `<div><span>متخطى (لا يُضاف)</span><b>${num(s.skipped)}</b></div>` : ''}</div>
+    ${s.skipped ? `<p class="muted small">الصفوف المتخطاة ليست أخطاء: إما رُفعت من قبل، أو تخص قطاعًا آخر في الملف الموحد ويضيفها مشرفه أو التحكم العملياتي.</p>` : ''}
     ${p.format ? formatHtml(p) : ''}
     ${p.issues.length ? `<details ${p.format?.unknownTeams.length ? '' : 'open'}><summary>نتائج التحقق (${p.issues.length})</summary><div class="tbl-wrap"><table class="tbl compact"><thead><tr><th>السطر</th><th>المستوى</th><th>الحقل</th><th>الملاحظة</th></tr></thead><tbody>
-      ${p.issues.slice(0, 150).map(i => `<tr><td>${i.row}</td><td>${badge(i.level === 'error' ? 'خطأ' : 'تحذير', i.level === 'error' ? 'danger' : 'warn')}</td><td><code dir="ltr">${esc(i.field)}</code></td><td>${esc(i.msg)}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
+      ${p.issues.slice(0, 150).map(i => `<tr><td>${i.row}</td><td>${badge(i.level === 'error' ? 'خطأ' : i.level === 'skip' ? 'متخطى' : 'تحذير', i.level === 'error' ? 'danger' : i.level === 'skip' ? '' : 'warn')}</td><td><code dir="ltr">${esc(i.field)}</code></td><td>${esc(i.msg)}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
     ${p.preview.length ? `<div class="tbl-wrap"><table class="tbl compact"><thead><tr><th>السطر</th><th>الحالة</th>${keys.map(k => `<th dir="ltr">${k}</th>`).join('')}</tr></thead><tbody>
-      ${p.preview.map(r => `<tr class="${r.valid ? '' : 'bad'}"><td>${r.line}</td><td>${r.valid ? badge('صالح', 'ok') : badge('مرفوض', 'danger')}</td>${keys.map(k => `<td dir="ltr">${esc(r[k] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}
+      ${p.preview.map(r => `<tr class="${r.valid || r.skipped ? '' : 'bad'}"><td>${r.line}</td><td>${r.valid ? badge('صالح', 'ok') : r.skipped ? badge('متخطى') : badge('مرفوض', 'danger')}</td>${keys.map(k => `<td dir="ltr">${esc(r[k] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}
     <p class="muted small">بعد الاعتماد تُحدَّث المؤشرات والرسوم والتوقعات والبوابة الذاتية للفرق، ويُسجَّل من اعتمد ووقته في سجل التدقيق.</p></section>`;
 }
 

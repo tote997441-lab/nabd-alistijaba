@@ -53,7 +53,12 @@ test('التحقق من الرفع: أعمدة تعريفية ممنوعة، ت�
   assert.ok(v.issues.some(i => i.msg.includes('أسبق')));
   assert.ok(v.issues.some(i => i.msg.includes('صيغة توقيت')));
   const out = validateRows([head, row(base)], { ...ctx, inScope: () => false });
-  assert.ok(out.issues.some(i => i.msg.includes('خارج نطاق')));
+  // صف قطاع آخر في الملف الموحد: يُتخطى (لا يُضاف) ولا يُعد خطأ
+  assert.ok(out.issues.some(i => i.level === 'skip' && i.msg.includes('قطاعًا آخر')));
+  assert.equal(out.summary.valid, 0); assert.equal(out.summary.errors, 0); assert.equal(out.summary.skipped, 1);
+  // المرجع الموجود مسبقًا يُتخطى أيضًا ولا يُعد خطأ، والمكرر داخل الملف يبقى خطأ
+  assert.ok(v.issues.some(i => i.level === 'skip' && i.msg.includes('موجود مسبقًا')));
+  assert.ok(v.issues.some(i => i.level === 'error' && i.msg.includes('مكرر داخل الملف')));
 });
 test('CSV يدعم الاقتباس و BOM', () => {
   assert.deepEqual(parseCsv('﻿a,b\n"x,1",2\n'), [['a', 'b'], ['x,1', '2']]);

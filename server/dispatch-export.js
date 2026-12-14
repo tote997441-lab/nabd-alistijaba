@@ -64,7 +64,9 @@ export function convertDispatchExport(rows, { structure, settings }) {
   const idx = {};
   for (const [k, names] of Object.entries(COLS)) idx[k] = header.findIndex(h => names.includes(h));
   const unknown = header.filter((h, i) => h && !Object.values(idx).includes(i) && !DROPPED.includes(h));
-  const dropped = header.filter(h => DROPPED.includes(h) && h !== '#');
+  // تُعرض أسماء الأعمدة كما وردت في الملف (لا بعد التوحيد الداخلي للحروف)
+  const raw = rows[0].map(h => String(h ?? '').trim());
+  const dropped = raw.filter((h, i) => DROPPED.includes(header[i]) && header[i] !== '#');
   const get = (r, k) => idx[k] >= 0 ? r[idx[k]] : '';
   const dayFirst = detectDayFirst(rows.slice(1, 400).map(r => get(r, 'received')));
   const catalog = new Map((settings.incidentCodes || []).map(c => [String(c.code).toUpperCase(), c]));

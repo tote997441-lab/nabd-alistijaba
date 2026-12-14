@@ -480,7 +480,7 @@ r('GET', '/api/map/data', ({ user, query }) => {
   const corr = correctionsMap();
   // «آخر ملف معتمد»: بلاغات آخر دفعة رُفعت واعتُمدت، مهما كان تاريخها (الملفات عادة لأيام سابقة)
   const lastBatch = query.batch === 'latest' ? store.data.importBatches.filter(b => b.status === 'approved' && b.addedCount).sort((a, b) => (a.approvedAt < b.approvedAt ? 1 : -1))[0] : null;
-  let noLocation = 0;
+  let noLocation = 0, inBatch = 0;
   const incidents = store.data.incidents.filter(i => {
     if (!scoped(user, i, 'incident.view')) return false;
     if (query.batch === 'latest') {
@@ -489,6 +489,7 @@ r('GET', '/api/map/data', ({ user, query }) => {
       if (query.centerId && i.centerId !== query.centerId) return false;
       if (query.priority && i.priority !== query.priority) return false;
       if (query.status && i.status !== query.status) return false;
+      inBatch++;
       if (!i.location) { noLocation++; return false; }
       return true;
     }
@@ -511,7 +512,7 @@ r('GET', '/api/map/data', ({ user, query }) => {
       pressure: available ? +(active / available).toFixed(2) : active > 0 ? 9 : 0 };
   });
   return { incidents, centers, statusLabels: STATUS_LABELS, precision: P(user, 'incident.location.exact') ? 'exact' : 'approx', demo: config.isDemo,
-    batch: lastBatch ? { id: lastBatch.id, filename: lastBatch.filename, approvedAt: lastBatch.approvedAt, added: lastBatch.addedCount, noLocation } : null };
+    batch: lastBatch ? { id: lastBatch.id, filename: lastBatch.filename, approvedAt: lastBatch.approvedAt, added: inBatch, noLocation } : null };
 });
 // مفتاح Google Maps يُقرأ من البيئة عند التشغيل فقط ويُرسل للمستخدم المخوّل لعرض الخريطة.
 // مفتاح المتصفح مرئي للعميل بطبيعته، لذلك يجب تقييده بالنطاق (HTTP referrer) وبواجهة Maps JavaScript API.
@@ -717,7 +718,7 @@ r('POST', '/api/import/preview', ({ user, body, ip }) => {
   store.data.importBatches.push(b);
   if (format) b.format = format.format;
   store.audit(user, 'import.upload', b.id, { filename, ...v.summary, fileHash: b.fileHash, format: format?.format || 'template' }, ip);
-  return { batchId: b.id, summary: v.summary, format, canEditCodes: P(user, 'settings.targets'), issues: v.issues.slice(0, 300), preview: v.rows.slice(0, 50).map(x => ({ line: x.line, valid: x.valid, ...x.preview })) };
+  return { batchId: b.id, summary: v.summary, format, canEditCodes: P(user, 'settings.targets'), issues: v.issues.slice(0, 300), preview: v.rows.slice(0, 50).map(x => ({ line: x.line, valid: x.valid, skipped: x.skipped, ...x.preview })) };
 });
 r('POST', '/api/import/:id/approve', ({ user, params, ip }) => {
   need(user, 'data.import');

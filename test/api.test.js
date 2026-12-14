@@ -356,3 +356,23 @@ test('مشرف القطاع يضيف ويعدّل مراكز وفرق قطاعه
   // المسعف لا يملك الصلاحية
   assert.equal((await (await session('demo.medic'))('/api/admin/teams', 'POST', { centerId: 'NJ-SUPT', name: 'x', code: 'NJ-MED-TST' })).status, 403);
 });
+
+test('الملف الموحد لكل القطاعات: المشرف يضيف قطاعه فقط وتُتخطى البقية بلا أخطاء، والتحكم يضيف الباقي، وإعادة الرفع تُتخطى', async () => {
+  const H = '#,رقم البلاغ,تاريخ البلاغ,نوع البلاغ,الفرقة,الحالة,وقت الارسال,القبول / الرفض,التحرك,الوصول,المباشرة,المغادرة,الإغلاق,نوع الفرقة,مرحل الفرقة,سبب الالغاء,سبب الرفض';
+  const t = m => `11/20/2025 3:${String(m).padStart(2, '0')}:00 PM`;
+  const row = (n, team) => `${n},U${n},${t(0)},26 شخص مريض,${team},إغلاق المهمة,${t(1)},${t(2)},${t(3)},${t(10)},${t(11)},${t(30)},${t(50)},اسعاف,موظف تجريبي,,`;
+  const csv = [H, row(1, 'NJ-C1-T1'), row(2, 'NJ-C1-T2'), row(3, 'SH-C1-T1'), row(4, 'HB-C1-T1'), row(5, 'YD-C1-T1')].join('\n') + '\n';
+  const b64 = Buffer.from(csv).toString('base64');
+  const s = await session('demo.supervisor');
+  const p = await s('/api/import/preview', 'POST', { filename: 'all.csv', contentBase64: b64, source: 'ملف موحد' });
+  assert.deepEqual([p.body.summary.valid, p.body.summary.errors, p.body.summary.skipped], [2, 0, 3]);
+  assert.ok(p.body.format.dropped.includes('مرحل الفرقة'), 'اسم العمود كما ورد في الملف');
+  assert.equal((await s(`/api/import/${p.body.batchId}/approve`, 'POST')).body.added, 2);
+  const o = await session('demo.ops');
+  const p2 = await o('/api/import/preview', 'POST', { filename: 'all.csv', contentBase64: b64, source: 'ملف موحد' });
+  assert.deepEqual([p2.body.summary.valid, p2.body.summary.errors, p2.body.summary.skipped, p2.body.summary.duplicates], [3, 0, 2, 2]);
+  assert.equal((await o(`/api/import/${p2.body.batchId}/approve`, 'POST')).body.added, 3);
+  const p3 = await o('/api/import/preview', 'POST', { filename: 'all.csv', contentBase64: b64, source: 'ملف موحد' });
+  assert.deepEqual([p3.body.summary.valid, p3.body.summary.errors, p3.body.summary.skipped], [0, 0, 5]);
+  assert.equal((await o(`/api/import/${p3.body.batchId}/reject`, 'POST')).status, 200);
+});

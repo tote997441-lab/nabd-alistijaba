@@ -109,6 +109,8 @@ export function validateRows(rawRows, ctx) {
     const rowIssues = [];
     const err = (field, msg) => rowIssues.push({ row: line, level: 'error', field, msg });
     const warn = (field, msg) => rowIssues.push({ row: line, level: 'warning', field, msg });
+    // «تخطٍّ»: صف سليم لكنه لا يُضاف في هذه الدفعة (موجود مسبقًا، أو يخص قطاعًا آخر في الملف الموحد) — ليس خطأ
+    const skip = (field, msg) => rowIssues.push({ row: line, level: 'skip', field, msg });
     // القطاع والمركز يُستنتجان من رمز الفرقة المسجلة في الهيكل
     if (o.team_code && (!o.sector_code || !o.center_code)) {
       const t = structure.teams.find(x => x.code === o.team_code.toUpperCase());
@@ -121,7 +123,7 @@ export function validateRows(rawRows, ctx) {
     if (!o.sector_code || !o.center_code) { if (o.team_code && !structure.teams.some(x => x.code === o.team_code)) { /* يُبلّغ عنه أدناه */ } else err('sector_code', 'رمز القطاع والمركز مطلوبان (أو فرقة مسجلة في الهيكل)'); }
     if (o.incident_ref) {
       if (seen.has(o.incident_ref)) { err('incident_ref', 'مرجع مكرر داخل الملف'); duplicates++; }
-      else if (existingRefs.has(o.incident_ref)) { err('incident_ref', 'مرجع موجود مسبقًا في النظام'); duplicates++; }
+      else if (existingRefs.has(o.incident_ref)) { skip('incident_ref', 'مرجع موجود مسبقًا في النظام — رُفع من قبل'); duplicates++; }
       seen.add(o.incident_ref);
     }
     const sector = structure.sectors.find(s => s.code === o.sector_code);
@@ -130,7 +132,7 @@ export function validateRows(rawRows, ctx) {
     if (o.sector_code && !sector) err('sector_code', 'رمز قطاع غير معروف');
     if (o.center_code && (!center || (sector && center.sectorId !== sector.id))) err('center_code', 'رمز مركز غير معروف أو لا يتبع القطاع');
     if (o.team_code && (!team || (center && team.centerId !== center.id))) err('team_code', 'رمز فرقة غير معروف أو لا يتبع المركز');
-    if (sector && !inScope({ sectorId: sector.id, centerId: center?.id, teamId: team?.id })) err('sector_code', 'السجل خارج نطاق صلاحيتك');
+    if (sector && !inScope({ sectorId: sector.id, centerId: center?.id, teamId: team?.id })) skip('sector_code', 'يخص قطاعًا آخر — يرفعه مشرفه أو التحكم العملياتي');
     if (o.type && !types.has(o.type)) err('type', 'نوع بلاغ غير معروف');
     let code = null;
     if (o.incident_code) {
@@ -184,9 +186,10 @@ export function validateRows(rawRows, ctx) {
     if (o.team_readiness && !['at_center', 'returning'].includes(o.team_readiness)) warn('team_readiness', 'قيمة غير معروفة — ستُهمل');
     if (!o.distance_km && !ctx.quietCodes) warn('distance_km', 'المسافة غير متوفرة — ستُستبعد من تعديل المقارنة العادلة');
     issues.push(...rowIssues);
-    const valid = !rowIssues.some(x => x.level === 'error');
+    const valid = !rowIssues.some(x => x.level === 'error' || x.level === 'skip');
+    const skipped = !valid && !rowIssues.some(x => x.level === 'error');
     rows.push({
-      line, valid,
+      line, valid, skipped,
       record: valid ? {
         ref: o.incident_ref, incidentNo: o.incident_no ? o.incident_no.slice(0, 40) : null, sectorId: sector.id, centerId: center.id, teamId: team.id, type: o.type, priority: o.priority || null, times,
         incidentLabel: o.incident_label ? sanitizeNote(o.incident_label).text.slice(0, 120) : null,
@@ -202,6 +205,9 @@ export function validateRows(rawRows, ctx) {
       preview: o,
     });
   });
+  // الصف المتخطى لا يُحسب خطأ إلا إذا كان فيه خطأ فعلي أيضًا
+  const errRows = new Set(issues.filter(x => x.level === 'error').map(x => x.row));
+  const skipped = new Set(issues.filter(x => x.level === 'skip' && !errRows.has(x.row)).map(x => x.row)).size;
   const errors = issues.filter(x => x.level === 'error').length, warnings = issues.filter(x => x.level === 'warning').length;
-  return { rows, issues, summary: { total: rows.length, valid: rows.filter(r => r.valid).length, errors, warnings, duplicates, noPriority } };
+  return { rows, issues, summary: { total: rows.length, valid: rows.filter(r => r.valid).length, errors, warnings, duplicates, skipped, noPriority } };
 }
