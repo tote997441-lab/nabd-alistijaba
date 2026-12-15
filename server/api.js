@@ -691,6 +691,36 @@ r('POST', '/api/notifications/read', ({ user, body }) => {
 });
 
 // ================= رفع البيانات =================
+// العرض التجريبي فقط: ملف بصيغة تصدير نظام الترحيل لبلاغات أمس، لفرق ضمن نطاق المستخدم — لتجربة الرفع والاعتماد من الجوال.
+// بيانات مختلقة بالكامل. غير متاح في وضع التشغيل.
+r('GET', '/api/import/sample.csv', ({ user }) => {
+  need(user, 'data.import');
+  if (!config.isDemo) throw notFound();
+  const teams = [];
+  for (const s of store.data.sectors) teams.push(...store.data.teams.filter(t => t.sectorId === s.id && t.active !== false && scoped(user, { sectorId: t.sectorId, centerId: t.centerId, teamId: t.id }, 'incident.view')).slice(0, 2));
+  const centerOf = id => store.data.centers.find(c => c.id === id);
+  const types = ['26 شخص مريض', '29 تصادم مروري / حادثة مواصلات', '10 ألم الصدر', '17 السقوط'];
+  const y = new Date(Date.now() - 86400000);
+  const fmt = d => `${d.getMonth() + 1}/${d.getDate()}/${d.getFullYear()} ${((d.getHours() + 11) % 12) + 1}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')} ${d.getHours() < 12 ? 'AM' : 'PM'}`;
+  const seed = Date.now() % 100000;
+  const rows = ['#,رقم البلاغ,تاريخ البلاغ,نوع البلاغ,الفرقة,الحالة,وقت الارسال,القبول / الرفض,التحرك,الوصول,المباشرة,المغادرة,الإغلاق,نوع الفرقة,مرحل الفرقة,سبب الالغاء,سبب الرفض,الموقع'];
+  let n = 0;
+  teams.forEach((t, ti) => {
+    for (let k = 0; k < 3; k++) {
+      const base = new Date(y); base.setHours(7 + ti % 12 + k * 4, (ti * 7 + k * 13) % 60, 0, 0);
+      const at = m => fmt(new Date(base.getTime() + m * 60000));
+      const resp = 6 + ((ti * 5 + k * 3) % 14); // دقائق حتى الوصول
+      const c = centerOf(t.centerId)?.location || store.data.sectors.find(s => s.id === t.sectorId)?.location;
+      const loc = c ? `"${(c.lat + ((k - 1) * 0.01)).toFixed(4)}, ${(c.lng + ((ti % 3 - 1) * 0.01)).toFixed(4)}"` : '';
+      const cancelled = (ti + k) % 9 === 4;
+      n++;
+      rows.push([n, `S${seed}${n}`, at(0), types[(ti + k) % types.length], t.code, cancelled ? 'سحب الفريق' : 'إغلاق المهمة', at(0.5), at(0.8),
+        cancelled ? '' : at(2), cancelled ? '' : at(resp), cancelled ? '' : at(resp + 1), cancelled ? '' : at(resp + 15), at(cancelled ? 3 : resp + 35),
+        'اسعاف', 'موظف تجريبي', cancelled ? 'لعدم الحاجة إليها' : '', '', cancelled ? '' : loc].join(','));
+    }
+  });
+  return { __raw: '\ufeff' + rows.join('\n') + '\n', type: 'text/csv; charset=utf-8', filename: 'demo-dispatch-export.csv' };
+});
 r('GET', '/api/import/template', ({ user }) => { need(user, 'data.import'); return { __raw: templateCsv(), type: 'text/csv; charset=utf-8', filename: 'nabd-incidents-template.csv' }; });
 const XLSX_TEMPLATE = fileURLToPath(new URL('../templates/nabd-import-template.xlsx', import.meta.url));
 r('GET', '/api/import/template.xlsx', ({ user }) => { need(user, 'data.import'); return { __raw: fs.readFileSync(XLSX_TEMPLATE), type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', filename: 'nabd-import-template.xlsx' }; });

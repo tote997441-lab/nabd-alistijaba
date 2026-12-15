@@ -376,3 +376,17 @@ test('الملف الموحد لكل القطاعات: المشرف يضيف ق�
   assert.deepEqual([p3.body.summary.valid, p3.body.summary.errors, p3.body.summary.skipped], [0, 0, 5]);
   assert.equal((await o(`/api/import/${p3.body.batchId}/reject`, 'POST')).status, 200);
 });
+
+test('العرض التجريبي: ملف تجريبي جاهز بصيغة تصدير نظام الترحيل يُرفع ويُعتمد ضمن نطاق المستخدم', async () => {
+  for (const [u, n] of [['demo.ops', 24], ['demo.supervisor', 6]]) {
+    const s = await session(u);
+    const f = await s('/api/import/sample.csv');
+    assert.equal(f.status, 200);
+    const p = await s('/api/import/preview', 'POST', { filename: 'demo-dispatch-export.csv', contentBase64: Buffer.from(f.body).toString('base64'), source: 'ملف تجريبي' });
+    assert.equal(p.body.format.format, 'dispatch_export');
+    assert.deepEqual([p.body.summary.valid, p.body.summary.errors, p.body.summary.skipped], [n, 0, 0]);
+    assert.ok(!JSON.stringify(p.body).includes('موظف تجريبي'));
+    assert.equal((await s(`/api/import/${p.body.batchId}/approve`, 'POST')).body.added, n);
+  }
+  assert.equal((await (await session('demo.medic'))('/api/import/sample.csv')).status, 403);
+});

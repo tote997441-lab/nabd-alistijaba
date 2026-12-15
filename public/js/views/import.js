@@ -17,7 +17,7 @@ export async function render(root) {
     const batches = await api('/api/import/batches');
     root.innerHTML = `
       <div class="grid-2-1">
-        <section class="card"><header class="card-h"><h3>رفع ملف بيانات البلاغات</h3><span class="btn-row"><a class="btn sm" href="/api/import/template.xlsx">⇩ قالب Excel</a><a class="btn ghost sm" href="/api/import/template">⇩ CSV</a></span></header>
+        <section class="card"><header class="card-h"><h3>رفع ملف بيانات البلاغات</h3><span class="btn-row"><a class="btn sm" href="/api/import/template.xlsx">⇩ قالب Excel</a><a class="btn ghost sm" href="/api/import/template">⇩ CSV</a>${S.meta?.isDemo ? '<a class="btn ghost sm" href="/api/import/sample.csv" title="بيانات مختلقة بصيغة تصدير نظام الترحيل لتجربة الرفع">⇩ ملف تجريبي جاهز</a>' : ''}</span></header>
           <form id="up" class="stack">
             <label>الملف (قالب نبض الاستجابة، أو ملف التصدير المعتاد من نظام الترحيل كما هو — يُتعرف عليه تلقائيًا)<input type="file" name="file" accept=".csv,.xlsx,text/csv" required></label>
             <label>مصدر الملف<input name="source" placeholder="مثال: تصدير معتمد من نظام التحكم — أسبوع 48" required></label>
